@@ -3,14 +3,14 @@ type: reference
 summary: Same-harness Kaelis measurements, honest claims and chart rules.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-14
+last_touched: 2026-11-29
 title: Kaelis Benchmark Protocol
 tags:
   - kaelis
   - benchmarks
   - performance
 status: active
-updated: 2026-11-14
+updated: 2026-11-29
 ---
 
 # Kaelis Benchmark Protocol
@@ -57,9 +57,26 @@ datasets in one chart.
 
 0.4.9 and 0.4.10 were flat within run-to-run noise. 0.4.11 did not improve
 startup, memory or idle CPU; its published run was slower on startup. One empty
-sample was 1,299 ms and earlier runs also varied, so this is not yet proof of a
-regression. The real 0.4.11 win is binary size: 17,088,000 B, 66,048 B below
-0.4.10.
+sample was 1,299 ms and earlier runs also varied; the interleaved audit below
+later showed that reading was noise, not a regression. The real 0.4.11 win is
+binary size: 17,088,000 B, 66,048 B below 0.4.10.
+
+## Interleaved startup audit (0.4.13)
+
+Third dataset, also separate: nine runs, rotated and interleaved in one session
+on one Windows x64 host, one fixture, median and p95.
+
+| Build | Median | p95 |
+|---|---:|---:|
+| 0.4.10 | 568.6 ms | 692.6 ms |
+| 0.4.11 | 508.3 ms | 691.9 ms |
+| 0.4.12 | 498.7 ms | 686.7 ms |
+
+Rotating the builds inside one session removed the ordering and cache effects
+that produced the earlier 733 ms empty sample. Result: **the newer builds are
+not slower**, and there is no speedup to claim either. Do not put these rows in
+the `bench-lite` or `tools/bench.ps1` tables, and do not describe them as a win.
+No measurement exists yet for 0.4.13.
 
 ## Rules
 

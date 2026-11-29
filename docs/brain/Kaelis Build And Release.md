@@ -3,14 +3,14 @@ type: reference
 summary: How to verify, version, tag, package, publish and sync Kaelis.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-15
+last_touched: 2026-11-29
 title: Kaelis Build And Release
 tags:
   - kaelis
   - release
   - build
 status: active
-updated: 2026-11-15
+updated: 2026-11-29
 ---
 
 # Kaelis Build And Release
@@ -28,10 +28,10 @@ Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
 `libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`.
 
 > [!warning] This Windows host
-> Local release linking is not a supported gate: `gcc.exe` is absent, so
-> `cargo check` stops in `ring`'s build script, and `dlltool.exe` is missing
-> from the GNU toolchain. GitHub CI is the compile/test gate. Do not call a
-> local build green when only `cargo fmt` ran.
+> No Rust toolchain is installed here: `cargo`, `rustc`, `rustup`, `~/.cargo`
+> and the MSVC Build Tools are all absent, so not even `cargo fmt` can run. GitHub
+> CI is the compile, lint and test gate. Do not call a local build green when
+> nothing was compiled.
 
 ## Version contract
 
@@ -40,8 +40,8 @@ Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
 - `README.md` must carry `## What's new in <version>`; the release job lifts that
   exact section into the GitHub release body.
 - `CHANGELOG.md` carries the durable history.
-- Current line: **0.4.x**. Current: **0.4.12**. Next bump only when launcher
-  code changes.
+- Current line: **0.4.x**. Released: **0.4.13**. Next bump only when launcher
+  code changes; a web-only or brain-only pass invents no version.
 
 ## Release flow
 
@@ -58,10 +58,14 @@ Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
    `upload-pages-artifact` step, re-run once; if it repeats, dispatch
    `pages.yml` again. A fresh run creates the missing artifact and succeeded
    for 0.4.10 after two failed attempts on the original run.
-6. 0.4.12 published all nine release assets from run 43704414850. The Windows
-   EXE remains 17,088,000 B. Pages run 43705936328 deployed commit `8d24eda`;
-   the live page and checksum file carry 0.4.12. The published window was found
-   with `corner_preference=2` and captured for the rounded-corner check.
+6. 0.4.13 published all nine release assets from run 43878890033 (CI
+   43876875057 and the Pages deploy 43891527260 are green on `e0f314e`). The
+   Windows EXE is 17,098,752 B and the setup 6,012,830 B. The live page and its
+   `downloads/SHA256SUMS.txt` carry 0.4.13.
+7. Commit the hydrated fallbacks back into `site/index.html` and
+   `site/downloads/SHA256SUMS.txt`. Pages hydrates at deploy time, but the repo
+   copy is what a local preview and a no-JavaScript reader see; leaving it a
+   release behind is how the two copies disagree.
 
 ## Toolchain pin
 
@@ -70,14 +74,19 @@ CI and release pin Rust **1.89.0** (`toolchain: 1.89.0` in both workflows).
 stable; `uuid` 1.29 requires 1.89. Do not float to `stable` without upgrading
 `winit`/`eframe`, and keep the Windows packaging `-Toolchain` argument on the
 same version.
+
 ## Verify
 
-- release `latest` resolves the new tag (v0.4.12 verified);
-- downloaded `Kaelis.exe` and all six other artifacts match `SHA256SUMS.txt`;
-- live page shows the version and hydrated hashes (0.4.12 verified);
+- release `latest` resolves the new tag (v0.4.13 verified);
+- downloaded `Kaelis.exe` and all six other artifacts match `SHA256SUMS.txt`
+  (0.4.13 digests recorded in [[Kaelis Current State]]);
+- live page shows the version and hydrated hashes (0.4.13 verified);
+- the committed `site/index.html` hash slots and `site/downloads/SHA256SUMS.txt`
+  match that release (corrected 2026-11-29);
 - `/downloads/Kaelis.exe` is 404 on Pages (binaries live on Releases);
 - on Windows 11, `DwmGetWindowAttribute(hwnd, 33)` returns 2 and the desktop
-  capture shows the rounded clip;
+  capture shows the rounded clip; on Windows 10 the `SetWindowRgn` fallback
+  draws the rounded region (compiled, not yet confirmed on a Windows 10 desktop);
 - no `.rs`, `.toml`, `.lock` or sourcemap is present in `site/` or assets.
 
 ## Pages
@@ -92,6 +101,9 @@ force-add it. Keep the page dependency-free.
 ```powershell
 powershell -NoProfile -File tools/sync-brain.ps1 -VaultPath "<vault>" -Subfolder "01-Projects/Kaelis/Brain"
 ```
+
+On this host the vault is `C:\Users\fuvji\Documents\Obsidian Vault`, so the
+synced copy lives in `01-Projects/Kaelis/Brain`. `KAELIS_VAULT` is unset.
 
 ## Links
 

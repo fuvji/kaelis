@@ -34,9 +34,10 @@ cargo build --release -p kaelis-launcher
 powershell -NoProfile -File tools/serve-site.ps1 -Port 8088
 ```
 
-This Windows host cannot link locally because `dlltool.exe` is missing from the
-installed GNU toolchain. Use GitHub CI as the compile/test gate and say so
-plainly; do not claim a local build passed.
+This Windows host has no Rust toolchain installed (`cargo`, `rustc`, `rustup`
+and the MSVC Build Tools are absent), so no local fmt, clippy, test or build can
+run. Use GitHub CI as the compile/test gate and say so plainly; do not claim a
+local build passed.
 
 ## Release contract
 

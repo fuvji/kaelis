@@ -3,206 +3,184 @@ type: reference
 summary: Current Kaelis release, repo, site, dependency and open-item snapshot.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-15
+last_touched: 2026-11-29
 title: Kaelis Current State
 tags:
   - kaelis
   - state
 status: active
-updated: 2026-11-15
+updated: 2026-11-29
 ---
 
 # Kaelis Current State
 
 > [!info] Snapshot
-> Latest release **v0.4.12** (2026-11-15); product page live; workspace version
-> **0.4.12**. Windows 11's compositor rounds the borderless launcher again: the
-> published window reports `corner_preference=2` and a desktop capture shows the
-> clipped corners. This is a visual restoration only; the 0.4.11 tray minimize
-> and rustls-only client remain, with no new performance or size claim.
+> Latest release **v0.4.13** (2026-11-16); product page live; workspace version
+> **0.4.13**. Instance setup now runs to completion — vanilla files, then the
+> Java major the version metadata names, then the selected Fabric/Quilt/Forge/
+> NeoForge loader — and Windows 10 draws a DPI-scaled rounded region when DWM
+> rejects Windows 11's corner preference. Correctness release: no new startup,
+> memory, idle-CPU or size claim.
 
 ## Repo
 
-- Branch `main`; release commit `8d24eda`; the site fallback sync follows it.
-- Latest tag: `v0.4.12` at `8d24eda` (2026-11-15).
-- Release run 43704414850 green: Windows, macOS universal, Linux and Publish.
-- CI run 43703348291 green on Windows, Ubuntu, macOS and site assets.
+- Branch `main` at `e0f314e`; `origin/main` is level with it (0 ahead, 0 behind).
+- Latest tag: `v0.4.13` at `e0f314e` (2026-11-16); release published
+  2026-11-16 14:58 UTC.
+- CI run 43876875057 green (Windows, Ubuntu, macOS, site assets); Release run
+  43878890033 green; Pages deploy run 43891527260 green from the release event.
 - `v0.4.8` is a historical tag only: its release run failed before publishing,
   and no published tag may be moved.
-- Release: https://github.com/fuvji/kaelis/releases/tag/v0.4.12
-- Windows release asset: `Kaelis.exe`, 17,088,000 B, unchanged from 0.4.11.
-- SHA-256: `cc78b769ee3f3552754fe968f9a6fb10a99108f8ae7c9046613dfa85e92abe81`.
-- Windows setup asset: `Kaelis-Setup.exe`, 6,001,676 B.
-- Setup SHA-256: `44e394049a8c5af118e9e4a5f1c72fc4a6da858dbdbc4bc2bbab75f5bc00b256`.
-- macOS DMG: 17,522,794 B,
-  `c7a1c33aeb53f4b59b52fe8189166cc133d237e5b0ec60cd25d301c2435c7e70`.
-- macOS ZIP: 15,412,012 B,
-  `ddcb3e91f110f4f57d2a6db151bce1edc29ded793141fc392ef3b9805dd32ea9`.
-- Linux `.deb` 8,413,862 B,
-  `6b129ba6b83f16e9a796450c91e8993877b25e6d0db7b18fd1484085e08b3a72`;
-  AppImage 11,094,520 B,
-  `0bd6cfc9efab9eb46442c9cf8d496e58a5ea110d151356733f365696a2bc3ce2`;
-  `tar.gz` 11,099,849 B,
-  `b3e34acc58cc50358ce1ee35a52612bedb91ad5c8c5fc4272683282dbe92354c`.
-- `site/downloads/SHA256SUMS.txt` and all seven page hash slots are synced to
-  v0.4.12; every downloaded asset passed `sha256sum -c`.
-- Rounded corners are restored through `DWMWCP_ROUND` (2), while the border
-  stays `DWMWA_COLOR_NONE` and the visible frame request stays zero. The published
-  1080×700 window reports `corner_preference=2`; a desktop capture at
-  `C:\temp\kaelis-ui\corners-0412.png` shows all four clipped corners. Windows
-  10 ignores the attribute and keeps square corners.
-- The header minimize control calls `hide_to_tray` when a tray exists and falls
-  back to ordinary taskbar minimize when it does not. Non-Windows keeps the
-  native minimized state. CI compiled the path, but this host blocked synthetic
-  native cursor injection, so the control was not clicked in the published
-  build; the existing tray restore path is the tested fallback.
-- reqwest now builds one TLS stack: `default-features=false` with
+- Release: https://github.com/fuvji/kaelis/releases/tag/v0.4.13
+- Nine published assets, sizes and SHA-256 from the release API:
+  - `Kaelis.exe` 17,098,752 B,
+    `ce66c4ee2cc12739490e8457fc4cc0fa1aab56ea53002d41946a06ec4d88ff0d`
+  - `Kaelis-Setup.exe` 6,012,830 B,
+    `85af476c7a3e622c51ec3d1d4e855cc2cd324531a739926f4c94cb94af229ead`
+  - macOS DMG 17,531,686 B,
+    `f4cf8c08ab77eeb47cc3e5a06648e1f5c255ddb5bd9f48b1753594d803e856e7`
+  - macOS ZIP 15,418,277 B,
+    `b122c641eac4a8e39574ab0e18b77330dde52a93c4b88028e8e2292ed283f1f4`
+  - `.deb` 8,416,946 B,
+    `261c806ac0edbe8441917741538b5fa3b288e55894d207bb3ace0649bf14b7a1`
+  - AppImage 11,102,712 B,
+    `77aaf065f1839456f7ca8e08699df0228fd10004731e5087c63598d3aa2e9aef`
+  - `tar.gz` 11,105,278 B,
+    `3933a7792fea512b4d1e372161c773bb942806bb95166b6ce41c0f292fcdd9ce`
+  - `SHA256SUMS.txt` 615 B, itself
+    `f123b6ca832a636572312dd212286373f6068ec09135b476f4f29977818891ab`
+  - `KAELIS-LINKS.txt` 16,720 B,
+    `35bedb96d0b1adc3bad55c6c8808825bd15780f0d597ccfa303f326981f9ad26`
+- The EXE grew 10,752 B over 0.4.12 (17,088,000 → 17,098,752) and the setup
+  11,154 B (6,001,676 → 6,012,830). This is a correctness release; the growth is
+  recorded, not claimed as a win.
+- 0.4.13 adds three behaviours: the ordered setup chain (vanilla → JVM →
+  loader), `javaVersion.majorVersion` JVM selection for older versions and
+  `1.8.0_x`/`8uNNN` folder names, and the Windows 10 `SetWindowRgn` fallback
+  that is refreshed on resize and removed while maximized.
+- The interleaved audit in the release notes is its own dataset (nine rotated
+  runs): 568.6 / 508.3 / 498.7 ms median and 692.6 / 691.9 / 686.7 ms p95 for
+  0.4.10 / 0.4.11 / 0.4.12. It disproved the earlier 733 ms regression reading
+  rather than producing a speedup. See [[Kaelis Benchmark Protocol]].
+- The header minimize control still hides to the tray on Windows when a tray
+  exists and falls back to taskbar minimize when it does not. CI compiles the
+  path; this host cannot inject native clicks, so it stays a manual check.
+- reqwest builds one TLS stack: `default-features=false` with
   `json,rustls-tls,stream,http2,charset,macos-system-configuration` in the API,
-  GUI and launcher crates. `native-tls`, OpenSSL and `schannel` left the graph.
-  `socket2` moved 0.4.11 → 0.4.10 because 0.4.11 is yanked.
-- 0.4.11 shipped the tray minimize and rustls-only client; its local GNU build
-  measured 17,637,888 B, but CI remains the release gate. 0.4.12 changes only
-  the DWM corner preference, so the published EXE size is unchanged.
-- 0.4.12 was checked visually on the published EXE. No new startup, memory or
-  idle-CPU benchmark was run; 0.4.11's `tools/bench.ps1` figures remain the
-  latest comparison.
+  GUI and launcher crates. `native-tls`, OpenSSL and `schannel` stay out of the
+  graph; `socket2` is pinned at 0.4.10 because 0.4.11 is yanked.
 
 ## Site
 
-- https://fuvji.github.io/kaelis/
-- Pages run 43705936328 green from release commit `8d24eda`; the release
-  Publish job dispatched it after the 0.4.12 assets were uploaded.
-- Live page returns 200 with `softwareVersion` and the footer at **v0.4.12**; the
-  EXE slot carries `cc78b769…`.
-- Live `downloads/SHA256SUMS.txt` is byte-identical to the release copy;
-  `downloads/Kaelis.exe` is absent by design. `releases/latest` resolves v0.4.12.
-- Benchmark lab: 0.3.7 / 0.4.5 / 0.4.6, same harness.
-- Memory 86.6 → 18.9 MB (−78%); startup and CLI flat/noise.
+- https://fuvji.github.io/kaelis/ — 200, `softwareVersion` 0.4.13, footer
+  `v0.4.13`, Last-Modified 2026-11-16 14:59 UTC.
+- Live `downloads/SHA256SUMS.txt` is byte-identical to the release copy (both
+  hash to `f123b6ca…`), and all seven live hash slots carry the 0.4.13 digests.
+  `releases/latest` resolves v0.4.13.
+- **Corrected 2026-11-29:** the committed copies were still a release behind —
+  the seven `data-release="*-hash"` slots in `site/index.html` and
+  `site/downloads/SHA256SUMS.txt` held 0.4.12 digests while the page footer and
+  the deployed page said 0.4.13. Pages hydrates at deploy time, so only the repo
+  preview was wrong. Both now carry the 0.4.13 values and match the live page.
+- Benchmark lab: 0.3.7 / 0.4.5 / 0.4.6, same `bench-lite` harness. Memory
+  86.6 → 18.9 MB (−78%); startup and CLI flat/noise. The 0.4.13 interleaved
+  audit is a separate dataset and is not mixed into the chart.
 - Radius 6/10/14/20/28/999 px; static grain; transform-only aurora.
 - Seven 1080×700 views from the 0.4.6 binary (hero Overview plus six gallery
-  cards), opened in one native dialog with arrow/Esc navigation, focus return
-  and scroll lock. The hero capture has its own desktop-status rail.
+  cards), one native dialog with arrow/Esc navigation, focus return and scroll
+  lock. The hero capture has its own desktop-status rail.
 - Fixed vault graph: 24 nodes, 47 edges, three labels, three highlighted
-  traces, one inline SVG. No third-party request or filter; the former dash
-  animation and film pulse are removed.
+  traces, one inline SVG. No third-party request or filter.
 - Smart download picker: Windows portable EXE, macOS universal DMG, Linux
   AppImage; Windows also exposes the optional setup. Direct rows cover Windows
-  EXE/setup, macOS DMG/ZIP and Linux `.deb`/AppImage/`tar.gz`. The sticky header
-  and hero carry platform-independent Setup actions, the downloads header has a
-  text link, and the installer row has an accent rail and `INSTALLER` chip. The
-  artifact tile follows the selected platform. No third-party request.
+  EXE/setup, macOS DMG/ZIP and Linux `.deb`/AppImage/`tar.gz`. No third-party
+  request.
+- Seven artifact slots carry size and SHA-256; the fallbacks now match the
+  v0.4.13 release digests (EXE 16.3 MB, DMG 16.7 MB). The Windows ZIP stays
+  retired from current links.
 - The sticky header carries a scroll-driven progress hairline with no scroll
   listener; reduced motion and unsupported timelines hide it.
-- The Windows ZIP is retired from current links and future releases. The
-  optional per-user setup is restored as `Kaelis-Setup.exe` and hydrated from
-  the release; 0.4.6 keeps its old artifacts as history.
-- Seven artifacts have size/hash slots; static fallbacks match the v0.4.12
-  release digests, not older local copies. The EXE fallback is 16.3 MB and the
-  DMG fallback is 16.7 MB.
-- The Windows native border and visible frame are cleared through DWM
-  attributes, while the Windows 11 rounded-corner preference is requested; the
-  first clear is dark, so the undecorated window does not flash a pale edge.
-  The published 0.4.12 window reports preference 2 and the desktop capture
-  confirms the rounded clip. Windows 10 keeps square corners.
-- The film poster is deferred until the film is within 300 px. In a 520×944
-  Chromium check, its 147,409 B was absent from the initial resource list and
-  loaded after scrolling. The play control is a real MP4 link before JavaScript.
-- Preview tilt, graph drift, hero entrance, benchmark value fade and the
-  benchmark trend draw are disabled by reduced motion.
-- The picker tints its recommendation per OS; checksum rows copy in place.
-- Mobile has a native section menu; the preview dialog uses native modal focus,
-  `aria-describedby`, pointer-safe backdrop dismissal and stable scrollbar
-  geometry. Metadata contrast was lifted from `#6e7580` to `#808996`.
-- `content-visibility: auto` remains only on below-fold sections; the graph
-  removed its continuous dash paint loop and the aurora dropped `will-change`.
-- Local Chromium checks at 320, 390 and 1,440 px, plus the live page at 520 px,
-  showed no horizontal overflow before this release; the 0.4.12 site change only
-  replaced version and checksum text.
+- Film poster is deferred until the film is within 300 px; the play control is a
+  real MP4 link before JavaScript.
+- `content-visibility: auto` remains only on below-fold sections; the graph has
+  no continuous dash paint and the aurora drops `will-change`.
+- Local Chromium checks at 320, 390 and 1,440 px passed before 0.4.12; the
+  0.4.13 page change is the version string and seven checksum slots only.
+
+## Environment
+
+- This host has **no Rust toolchain**: `cargo`, `rustc`, `rustup`, `~/.cargo`
+  and the MSVC Build Tools are absent, so `cargo fmt`, `clippy`, `test` and
+  `build` cannot run here. GitHub CI is the compile and test gate.
+- `KAELIS_VAULT` is unset; the brain is synced to
+  `C:\Users\fuvji\Documents\Obsidian Vault\01-Projects\Kaelis\Brain` with the
+  explicit `-VaultPath` argument.
 
 ## Loaders
 
 - Fabric and Quilt install from their meta profiles (`loader.rs`).
 - Forge and NeoForge install through their own official installers
-  (`forge.rs`): build resolved from Forge’s promotion table or Maven metadata,
+  (`forge.rs`): build resolved from Forge's promotion table or Maven metadata,
   installer SHA-1 verified against the Maven `.sha1`, then
   `java -jar <installer> --installClient <instance root>` with a minimal
   `launcher_profiles.json` when the instance has none.
 - The generated `versions/<profile>/<profile>.json` supplies the main class and
   JVM and game arguments; `prepare_launch_plan` expands `${library_directory}`
-  and `${classpath_separator}`, so Forge’s `-p` module path resolves. The merged
-  classpath keeps the profile’s order (vanilla libraries, then the loader’s)
-  instead of sorting, so Forge’s chosen ASM stays first.
+  and `${classpath_separator}`, so Forge's `-p` module path resolves. The merged
+  classpath keeps the profile's order (vanilla libraries, then the loader's), so
+  Forge's chosen ASM stays first.
 - A profile counts as installed only when `inheritsFrom` matches the instance
-  version, every profile library exists, and the patched client jar is present:
-  `net/minecraftforge/forge/<full>/forge-<full>-client.jar` for Forge,
-  `net/neoforged/neoforge/<version>/neoforge-<version>-client.jar` for modern
-  NeoForge, or the 1.20.1 legacy
-  `net/neoforged/forge/<full>/forge-<full>-client.jar`. The jar location, not
-  the profile id, decides the family: NeoForge 1.20.1 reuses
-  `1.20.1-forge-<build>` and the same `net.neoforged:forge` coordinate.
-  Anything less is repaired before launch.
-- Repair is explicitly ordered: restore game files and version metadata, install
-  the JVM that metadata names, then install the loader. This is what makes an
-  empty no-Java Forge root work; it used to fail on a missing
-  `versions/1.20.1/1.20.1.json`.
+  version, every profile library exists, and the patched client jar is present.
+  The jar location, not the profile id, decides the family: NeoForge 1.20.1
+  reuses `1.20.1-forge-<build>` and the `net.neoforged:forge` coordinate.
+- Since 0.4.13 setup is one ordered chain — restore game files and version
+  metadata, install the JVM the metadata names, then install the loader — and
+  `installing_instance`, `installing_runtime` and `installing_loader` are
+  serialized UI states that keep Play disabled.
 - A fast regression asserts the stage order. The ignored real-network test
-  installs Java, vanilla 1.20.1 and Forge on a clean root, then requires
-  `health::check` to be ready. It passed in 169 s, and a 0.4.8 CLI run on a
-  fresh root installed `java-runtime-gamma/17.0.15` and Forge 1.20.1-47.4.28
-  and reached the game process. The repair code is unchanged in 0.4.9.
-- This host previously executed the real installers with a scratch Temurin 17:
-  Forge 1.20.1-47.4.0 and NeoForge 1.20.1-47.1.106 both booted through
-  ModLauncher and reached Minecraft’s title-screen render path; NeoForge’s
-  legacy profile and jar were confirmed.
+  installs Java, vanilla 1.20.1 and Forge on a clean root and requires
+  `health::check` to be ready. Both exist; neither was run this pass because no
+  local toolchain is installed.
 
 ## Dependencies
 
 - CI and release pin Rust **1.89.0**. `uuid` 1.29.2 requires 1.89, while
   `objc2` 0.4.1 (through `winit` 0.29) still builds on 1.89 and 1.90 but fails
-  on the current stable 1.99. The workspace minimum remains 1.85.
-- 0.4.11 removed `native-tls`, OpenSSL and `schannel` by using reqwest with
-  rustls only; HTTP/2, charset handling and macOS system-proxy support remain.
-  `socket2` is pinned at 0.4.10 because 0.4.11 is yanked. 0.4.10 took the
-  compatible `rustls-webpki` 0.103.16 → 0.103.17 patch. `webbrowser` 1.2.7 is
-  current; newer major versions remain Dependabot work.
-- `kaelis-api` asks `zip` for Deflated content only. `cargo tree` confirms
-  `lzma-sys`, `bzip2-sys` and `zstd-sys` are out of its graph; `ring` remains
-  only through rustls.
+  on the current stable. The workspace minimum remains 1.85.
+- `kaelis-api` asks `zip` for Deflated content only; `lzma-sys`, `bzip2-sys`
+  and `zstd-sys` stay out of its graph, and `ring` remains only through rustls.
 - Workflows use `checkout@v6`, `upload-pages-artifact@v4`,
   `softprops/action-gh-release@v3`; artifact upload/download remain v4,
   `configure-pages` v5, `deploy-pages` v4.
 - Dependabot checks Cargo and GitHub Actions weekly in
   `.github/dependabot.yml`; minor and patch Cargo updates are grouped.
-- Local tests and clippy passed with the bundled Winlibs PATH; CI remains the
-  release compile and test gate.
+- Six Dependabot PRs are open (#1–#6), all major-version jumps except the
+  grouped actions bump. CI on their heads, read 2026-11-29:
+  - #1 actions group — green in all four jobs;
+  - #3 `tray-icon` 0.19 → 0.26, #4 `sha1` 0.10 → 0.11 and #5 `rfd` 0.15 → 0.16 —
+    green;
+  - #2 `zip` 2.6.1 → 9.5.0 — **red on Windows, Ubuntu and macOS**; the archive
+    API changed across those majors and `kaelis-api` needs a migration before it
+    can land;
+  - #6 `base64` 0.22.1 → 0.23.1 — red on Windows only.
+  Merge none of them by default; #2 and #6 need code work first.
 
 ## Open
 
-- Brain sync to the user's Obsidian vault (`01-Projects/Kaelis/Brain`) is
-  pending. `KAELIS_VAULT` is unset, and the `obsidian-vault` skill path
-  `/mnt/d/Obsidian Vault/AI Research` does not exist on this host.
-- `/loops` is absent and no Node/npx is installed, so the find-skills CLI could
-  not run; the available `find-skills` and `obsidian-vault` skills were read.
-- v0.4.12 is published; all seven assets, the checksum sheet, Pages hydration,
-  live version `0.4.12`, rounded-window preference and the 404 for the Pages
-  binary path are verified.
+- Re-run the full local gate (`fmt`, `clippy`, `test`, release build) on any
+  machine with the toolchain; this host cannot, and CI is the current evidence.
+- Windows 10's `SetWindowRgn` rounded region is compiled and CI-green but has
+  not been confirmed on a Windows 10 desktop. The Windows 11 path was confirmed
+  for 0.4.12.
+- No startup, memory or idle-CPU benchmark was run for 0.4.13. The last
+  `tools/bench.ps1` comparison is still 0.4.11 (67 ms CLI, 733 ms empty, 705 ms
+  heavy, 90.6/91.0 MB private, 0.00% idle) and stays labelled as such.
+- Keep the brain synced after each release; the 2026-11-29 pass brought the
+  vault from a 0.4.10-era copy (last touched 2026-11-11) to 0.4.13.
 - Review Dependabot major updates instead of merging them by default. Moving
   past Rust 1.89 requires upgrading `winit`/`eframe` away from `objc2` 0.4.1.
-- The clean-root no-Java Forge flow is covered by the stage-order test and the
-  ignored network test; re-run the ignored test against any future loader
-  change.
-- **No startup, memory or idle-CPU win in 0.4.11.** `tools/bench.ps1` medians:
-  67 ms CLI, 733 ms empty, 705 ms heavy, 31.9/32.0 MB working set,
-  90.6/91.0 MB private, 0.00% idle. 0.4.10 measured 62 ms, 549 ms, 424 ms,
-  90.6/91.8 MB private. The 0.4.11 startup is slower in this run, but one empty
-  sample was 1,299 ms and earlier runs varied enough that this is not proof of a
-  code regression. The real 0.4.11 win is binary size: −66,048 B.
-- **0.4.12 is visual-only and has no benchmark.** The EXE remains 17,088,000 B;
-  no startup, memory or CPU behavior changed. The rounded-corner check is a DWM
-  attribute read plus a desktop capture, not a performance claim.
-- Plan an interleaved, same-session 0.4.10/0.4.11 startup audit before making a
-  regression or speed claim. Do not zero safety, retry, timeout or process-wait
-  timers to manufacture a latency result.
+- A tray-restore click on the published EXE is still a manual check because
+  native input injection is unavailable here.
 
 ## Links
 

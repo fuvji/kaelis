@@ -108,8 +108,8 @@ cargo fmt --all -- --check
 ```
 
 CI runs `cargo test --workspace` and Clippy with warnings denied on Windows,
-macOS, and Linux. This Windows host cannot link locally because `dlltool.exe`
-is missing from the installed GNU toolchain, so CI is the compile evidence.
+macOS, and Linux. The Windows host these notes were last checked on has no Rust
+toolchain installed at all, so CI is the compile evidence there.
 
 The release path also generates `dist/KAELIS-LINKS.txt`, publishes the same
 bytes as [`site/downloads/KAELIS-LINKS.txt`](site/downloads/KAELIS-LINKS.txt),
