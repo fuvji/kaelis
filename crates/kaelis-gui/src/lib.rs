@@ -27,6 +27,7 @@ use kaelis_api::repair::{
     DuplicateRepair, RepairReport, disable_duplicate_mods, repair_environment,
 };
 use kaelis_api::runtime::RuntimeInstallProgress;
+use kaelis_api::switch::{self as content_switch, SwitchReport};
 use kaelis_api::updates::{ModUpdate, UpdateReport, apply_update, check_updates};
 use kaelis_api::vanilla::InstallProgress;
 use kaelis_api::versions::{VersionEntry, VersionManifest, fetch_manifest};
@@ -49,8 +50,8 @@ const VIOLET: egui::Color32 = egui::Color32::from_rgb(158, 146, 240);
 /// OLED palette. Panels sit at or near true black so a pixel that draws no
 /// content is off, and the few in-between tones stay within a narrow band:
 /// on an OLED panel a mid-grey card glows like a lamp in a dark room.
-const GLASS: egui::Color32 = egui::Color32::from_rgba_premultiplied(7, 8, 10, 244);
-const GLASS_LIGHT: egui::Color32 = egui::Color32::from_rgba_premultiplied(14, 16, 20, 246);
+const GLASS: egui::Color32 = egui::Color32::from_rgba_premultiplied(7, 8, 10, 230);
+const GLASS_LIGHT: egui::Color32 = egui::Color32::from_rgba_premultiplied(14, 16, 20, 232);
 const BORDER: egui::Color32 = egui::Color32::from_rgb(22, 25, 31);
 const BORDER_BRIGHT: egui::Color32 = egui::Color32::from_rgb(40, 45, 55);
 const MUTED: egui::Color32 = egui::Color32::from_rgb(128, 136, 151);
@@ -64,16 +65,16 @@ const DANGER: egui::Color32 = egui::Color32::from_rgb(255, 107, 112);
 const DANGER_TINT: (u8, u8, u8) = (255, 99, 105);
 /// Soft geometry throughout: controls are capsules, cards are gently rounded
 /// and nothing in the shell presents a hard 90° corner.
-const CORNER_SM: f32 = 10.0;
-const CORNER_MD: f32 = 13.0;
-const CORNER_LG: f32 = 15.0;
+const CORNER_SM: f32 = 11.0;
+const CORNER_MD: f32 = 14.0;
+const CORNER_LG: f32 = 17.0;
 /// Every button, field, and icon action shares these two numbers, so a row of
 /// mixed controls sits on one baseline and reads as the same material. A
 /// single geometry is also why the UI cannot drift back into mismatched
 /// heights as new controls are added.
 const CONTROL_HEIGHT: f32 = 26.0;
-const CONTROL_RADIUS: f32 = 11.0;
-const CORNER_XL: f32 = 16.0;
+const CONTROL_RADIUS: f32 = 12.0;
+const CORNER_XL: f32 = 18.0;
 /// The shell adapts to the window instead of assuming a desktop-sized canvas.
 /// Below this width the navigation rail collapses to glyphs and stacked
 /// layouts replace multi-column grids.
@@ -811,6 +812,11 @@ pub(crate) enum GuiEvent {
         project_id: String,
         title: String,
         result: Result<String, String>,
+    },
+    /// Content was re-resolved for a new Minecraft version or loader.
+    ContentSwitched {
+        instance_id: String,
+        result: Result<SwitchReport, String>,
     },
     VanillaProgress {
         instance_id: String,
@@ -3729,13 +3735,13 @@ impl KaelisApp {
                 return;
             }
         };
-        if let Some(slot) = self
+        // The old record is kept so the save can notice a version change and
+        // carry the installed content to the new one.
+        let previous = self
             .instances
             .iter_mut()
             .find(|instance| instance.id == saved.id)
-        {
-            *slot = saved.clone();
-        }
+            .map(|slot| std::mem::replace(slot, saved.clone()));
         self.settings_ram_mb = saved.ram_mb;
         self.settings_jvm_args = saved.jvm_args.join("\n");
         self.edit_java = saved
@@ -3752,7 +3758,7 @@ impl KaelisApp {
             self.request_instance_icon(context, saved.id.clone(), path);
         }
         let running = self.running_instances.contains(&saved.id);
-        self.editing = Some(saved);
+        self.editing = Some(saved.clone());
         self.set_status(
             StatusKind::Success,
             if running {
@@ -3761,6 +3767,60 @@ impl KaelisApp {
                 "Instance properties saved."
             },
         );
+        if let Some(previous) = previous {
+            self.reconcile_content(&previous, &saved, context);
+        }
+    }
+
+    /// Carry an instance's content to the version or loader the editor just set.
+    ///
+    /// Changing one string is easy; a `mods/` folder built for the old version
+    /// is what turns that edit into a first-launch crash. The plan and the apply
+    /// run off the UI thread, and the status line reports what moved and what
+    /// had to be disabled because no build exists for the target.
+    fn reconcile_content(&mut self, before: &Instance, after: &Instance, context: egui::Context) {
+        let version_changed = !before.mc_version.eq_ignore_ascii_case(&after.mc_version);
+        let loader_changed = !before.loader.eq_ignore_ascii_case(&after.loader);
+        if !version_changed && !loader_changed {
+            return;
+        }
+        if self.running_instances.contains(&after.id) {
+            self.set_status(
+                StatusKind::Warning,
+                "Content stays as it is while the game is running. Close it and save again to re-match mods.",
+            );
+            return;
+        }
+        let instance = after.clone();
+        let instance_id = instance.id.clone();
+        let http = self.http.clone();
+        let sender = self.sender.clone();
+        let repaint = context;
+        self.set_status(
+            StatusKind::Busy,
+            format!("Matching content to Minecraft {}…", instance.mc_version),
+        );
+        self.runtime.spawn(async move {
+            let result = async {
+                let report =
+                    content_switch::plan(&http, &instance, &instance.mc_version, &instance.loader)
+                        .await?;
+                if !report.is_empty() {
+                    content_switch::apply(&http, &instance.root, &report).await?;
+                }
+                Ok::<_, content_switch::SwitchError>(report)
+            }
+            .await
+            .map_err(|error| error.to_string());
+            send_event(
+                &sender,
+                &repaint,
+                GuiEvent::ContentSwitched {
+                    instance_id,
+                    result,
+                },
+            );
+        });
     }
 
     /// Everything persisted outside instance JSON. One construction point so a
@@ -5576,6 +5636,30 @@ impl KaelisApp {
                     ),
                 }
             }
+            GuiEvent::ContentSwitched {
+                instance_id,
+                result,
+            } => match result {
+                Ok(report) => {
+                    if self
+                        .selected_instance()
+                        .map(|instance| instance.id.as_str())
+                        == Some(instance_id.as_str())
+                    {
+                        self.refresh_installed();
+                    }
+                    let kind = if report.stale.is_empty() {
+                        StatusKind::Success
+                    } else {
+                        StatusKind::Warning
+                    };
+                    self.set_status(kind, report.summary());
+                }
+                Err(error) => self.set_status(
+                    StatusKind::Error,
+                    format!("Content could not follow the version change: {error}"),
+                ),
+            },
             GuiEvent::EnvironmentRepaired(Ok(report)) => {
                 self.repairing_mods = false;
                 self.refresh_installed();

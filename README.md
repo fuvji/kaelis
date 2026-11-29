@@ -166,6 +166,20 @@ through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
 
+## What's new in 0.4.14
+
+- **The content follows the version.** Change an instance's Minecraft version or
+  loader and every installed mod, resource pack and shader pack is re-resolved
+  for the new target. Compatible builds are swapped after their SHA-1 check;
+  files with no compatible build are disabled rather than left to crash the
+  first launch, and the status line reports the count.
+- **Acrylic glass instead of a painted panel.** The frameless window requests
+  DWM's acrylic backdrop and dark material on Windows 11; Windows 10 keeps the
+  painted surface and its rounded native region.
+- **Smoother corners.** Radii step up to 11/14/17/18 px with 12 px controls,
+  and the shell fill is 90 % opaque so the material shows through. The palette
+  is unchanged.
+
 ## What's new in 0.4.13
 
 - **Java is installed with the instance.** Creating an instance now downloads

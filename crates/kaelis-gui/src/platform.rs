@@ -452,6 +452,15 @@ pub(crate) fn clear_window_frame() -> bool {
     const NO_BORDER: u32 = 0xFFFF_FFFE;
     /// No visible 1 px frame around the client area.
     const NO_FRAME: u32 = 0;
+    /// `DWMWA_USE_IMMERSIVE_DARK_MODE`: ask for the dark material instead of a
+    /// pale system tint.
+    const DARK_MODE: u32 = 20;
+    /// `DWMWA_SYSTEMBACKDROP_TYPE` (Windows 11 22H2 and newer).
+    const BACKDROP_TYPE: u32 = 38;
+    /// `DWMSBT_TRANSIENTWINDOW`: the acrylic backdrop.
+    const MATERIAL: i32 = 3;
+    /// Dark mode on.
+    const DARK: i32 = 1;
 
     let Some(window) = main_window() else {
         return false;
@@ -479,6 +488,23 @@ pub(crate) fn clear_window_frame() -> bool {
             FRAME_THICKNESS,
             std::ptr::from_ref(&NO_FRAME).cast(),
             std::mem::size_of::<u32>() as u32,
+        );
+    }
+    // The material is best-effort. Windows 10 and older 11 builds reject these
+    // attributes and keep the painted surface below as the fallback; neither
+    // failure is an error.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            window,
+            DARK_MODE,
+            std::ptr::from_ref(&DARK).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            window,
+            BACKDROP_TYPE,
+            std::ptr::from_ref(&MATERIAL).cast(),
+            std::mem::size_of::<i32>() as u32,
         );
     }
     if corner != 0 {

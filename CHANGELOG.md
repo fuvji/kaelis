@@ -2,6 +2,23 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.14
+
+- **Changing the Minecraft version carries the content with it.** Saving a new
+  version or loader on an instance re-resolves every mod, resource pack and
+  shader pack against Modrinth for that target in one pass. A file with a
+  compatible build is replaced after its SHA-1 check; a file with no build is
+  disabled instead of crashing the first launch. The status line reports how
+  many moved, how many already matched, and how many were disabled.
+- **Acrylic window material.** The frameless shell asks DWM for the acrylic
+  backdrop and the dark material, so the window reads as translucent glass
+  instead of a painted opaque panel. Windows 10 rejects those attributes and
+  keeps the painted surface; the rounded-region fallback is unchanged.
+- **Softer geometry.** Panel, card, control and menu radii move up one step
+  (10/13/15/16 to 11/14/17/18, control 11 to 12) and the shell fill sits at
+  90 % instead of 96 %, so the material reads through without changing a single
+  palette colour.
+
 ## 0.4.13
 
 - **Instance setup now finishes itself.** Creating an instance installs the

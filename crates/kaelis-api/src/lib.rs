@@ -23,6 +23,7 @@ pub mod repair;
 pub mod retry;
 pub mod runtime;
 pub mod secrets;
+pub mod switch;
 pub mod updater;
 pub mod updates;
 pub mod vanilla;
@@ -41,4 +42,5 @@ pub use portable::{ExportReport, ImportReport, PortableError, export_instance, i
 pub use release::{LauncherRelease, is_newer, latest as latest_release};
 pub use repair::{DuplicateRepair, RepairReport};
 pub use updater::{PreparedUpdate, UpdateAsset};
+pub use switch::{ContentMove, StaleFile, SwitchError, SwitchReport};
 pub use updates::{ModUpdate, UpdateError, UpdateReport, apply_update, check_updates};
