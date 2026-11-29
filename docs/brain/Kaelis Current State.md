@@ -15,53 +15,57 @@ updated: 2026-11-29
 # Kaelis Current State
 
 > [!info] Snapshot
-> Latest release **v0.4.13** (2026-11-16); product page live; workspace version
-> **0.4.13**. Instance setup now runs to completion — vanilla files, then the
-> Java major the version metadata names, then the selected Fabric/Quilt/Forge/
-> NeoForge loader — and Windows 10 draws a DPI-scaled rounded region when DWM
-> rejects Windows 11's corner preference. Correctness release: no new startup,
-> memory, idle-CPU or size claim.
+> Latest release **v0.4.14** (2026-11-29); product page live; workspace version
+> **0.4.14**. Editing an instance's Minecraft version or loader now re-resolves
+> its mods, resource packs and shader packs for the target and disables what has
+> no build; the shell asks DWM for the acrylic backdrop and rounds one notch
+> further. Feature release: the Windows EXE grew 43,520 B and no new speed claim
+> was measured.
 
 ## Repo
 
-- Branch `main` at `e0f314e`; `origin/main` is level with it (0 ahead, 0 behind).
-- Latest tag: `v0.4.13` at `e0f314e` (2026-11-16); release published
-  2026-11-16 14:58 UTC.
-- CI run 43876875057 green (Windows, Ubuntu, macOS, site assets); Release run
-  43878890033 green; Pages deploy run 43891527260 green from the release event.
-- `v0.4.8` is a historical tag only: its release run failed before publishing,
-  and no published tag may be moved.
-- Release: https://github.com/fuvji/kaelis/releases/tag/v0.4.13
+- Branch `main` at `d901eca`; `origin/main` is level with it (0 ahead, 0 behind).
+- Latest tag: `v0.4.14` at `d901eca` (2026-11-29); release published
+  2026-11-29 13:43 UTC.
+- CI run 46264954678 green on the branch and 46265816529 green on `main`
+  (Formatting, Lints, Tests, release build, packaging, Ubuntu/Windows/macOS);
+  Release run 46266988711 green; Pages deploy run 46265816498 green from the
+  `main` push.
+- Release: https://github.com/fuvji/kaelis/releases/tag/v0.4.14
 - Nine published assets, sizes and SHA-256 from the release API:
-  - `Kaelis.exe` 17,098,752 B,
-    `ce66c4ee2cc12739490e8457fc4cc0fa1aab56ea53002d41946a06ec4d88ff0d`
-  - `Kaelis-Setup.exe` 6,012,830 B,
-    `85af476c7a3e622c51ec3d1d4e855cc2cd324531a739926f4c94cb94af229ead`
-  - macOS DMG 17,531,686 B,
-    `f4cf8c08ab77eeb47cc3e5a06648e1f5c255ddb5bd9f48b1753594d803e856e7`
-  - macOS ZIP 15,418,277 B,
-    `b122c641eac4a8e39574ab0e18b77330dde52a93c4b88028e8e2292ed283f1f4`
-  - `.deb` 8,416,946 B,
-    `261c806ac0edbe8441917741538b5fa3b288e55894d207bb3ace0649bf14b7a1`
-  - AppImage 11,102,712 B,
-    `77aaf065f1839456f7ca8e08699df0228fd10004731e5087c63598d3aa2e9aef`
-  - `tar.gz` 11,105,278 B,
-    `3933a7792fea512b4d1e372161c773bb942806bb95166b6ce41c0f292fcdd9ce`
+  - `Kaelis.exe` 17,142,272 B,
+    `af8d3c37031642de834a939ca1dd84ac9149789345ea6bd1c73118ef99ef7e43`
+  - `Kaelis-Setup.exe` 6,023,800 B,
+    `010b91960eb818c55f360b93f47150a21129c3efe366b9bf398d27d4654eeafa`
+  - macOS DMG 17,580,651 B,
+    `d3939a003e7baff50a5b3b2dcc327ed8c2b42dcd1a0f2112c9a12b2499a35fd3`
+  - macOS ZIP 15,461,310 B,
+    `ea2183f1b8bcafe87095c9a060631486431b55b9decba65b45904c7a3d928a18`
+  - `.deb` 8,431,818 B,
+    `0b6593834a6864a17a7df0d9f88015140c31fff3dec28f0154f7e045715e8ff7`
+  - AppImage 11,139,576 B,
+    `8c2fe5722fe2b3f41571d6181a185c3fd0fc13e3572080032091a125c854bf5a`
+  - `tar.gz` 11,129,400 B,
+    `578252cd676985517090465b63cdd7982b539eb7adc949a01b50a4bb0322abb2`
   - `SHA256SUMS.txt` 615 B, itself
-    `f123b6ca832a636572312dd212286373f6068ec09135b476f4f29977818891ab`
+    `57ccdc527b0ce3fdd9e18f8981a62f2bc89f7945e8d670a7051958e89bbadf46`
   - `KAELIS-LINKS.txt` 16,720 B,
-    `35bedb96d0b1adc3bad55c6c8808825bd15780f0d597ccfa303f326981f9ad26`
-- The EXE grew 10,752 B over 0.4.12 (17,088,000 → 17,098,752) and the setup
-  11,154 B (6,001,676 → 6,012,830). This is a correctness release; the growth is
-  recorded, not claimed as a win.
-- 0.4.13 adds three behaviours: the ordered setup chain (vanilla → JVM →
-  loader), `javaVersion.majorVersion` JVM selection for older versions and
-  `1.8.0_x`/`8uNNN` folder names, and the Windows 10 `SetWindowRgn` fallback
-  that is refreshed on resize and removed while maximized.
-- The interleaved audit in the release notes is its own dataset (nine rotated
-  runs): 568.6 / 508.3 / 498.7 ms median and 692.6 / 691.9 / 686.7 ms p95 for
-  0.4.10 / 0.4.11 / 0.4.12. It disproved the earlier 733 ms regression reading
-  rather than producing a speedup. See [[Kaelis Benchmark Protocol]].
+    `2236ff9316e9fc635074420afe3dd273411c84eee4f6608a67fb157f93150348`
+- The EXE grew 43,520 B over 0.4.13 (17,098,752 → 17,142,272) and the setup
+  10,970 B (6,012,830 → 6,023,800). Recorded, not claimed as a win.
+- 0.4.14 adds `kaelis-api/src/switch.rs` — `plan`, `apply`, `SwitchReport`,
+  `ContentMove`, `StaleFile` and six unit tests. `reconcile_content` runs off
+  the UI thread after an editor save changes `mc_version` or `loader`, replaces
+  files only after their SHA-1 check, and renames unmatched files to
+  `.disabled`; a vanilla target disables every mod instead of re-resolving it
+  for another loader.
+- The shell's shape tokens step up (11/14/17/18 px, control radius 12), panel
+  fill drops 95 % → 90 % so the material reads, and `platform.rs` asks for
+  `DWMWA_SYSTEMBACKDROP_TYPE` = 3 with the immersive dark mode. Both DWM calls
+  stay best-effort: a rejected attribute leaves the previous frame.
+- The interleaved audit is still its own dataset: 568.6 / 508.3 / 498.7 ms
+  median and 692.6 / 691.9 / 686.7 ms p95 for 0.4.10 / 0.4.11 / 0.4.12.
+  0.4.14 has no benchmark. See [[Kaelis Benchmark Protocol]].
 - The header minimize control still hides to the tray on Windows when a tray
   exists and falls back to taskbar minimize when it does not. CI compiles the
   path; this host cannot inject native clicks, so it stays a manual check.
@@ -72,21 +76,15 @@ updated: 2026-11-29
 
 ## Site
 
-- https://fuvji.github.io/kaelis/ — 200, `softwareVersion` 0.4.13, footer
-  `v0.4.13`, Last-Modified 2026-11-16 14:59 UTC.
-- Live `downloads/SHA256SUMS.txt` is byte-identical to the release copy (both
-  hash to `f123b6ca…`), and all seven live hash slots carry the 0.4.13 digests.
-  `releases/latest` resolves v0.4.13.
-- **Corrected 2026-11-29:** the committed copies were still a release behind —
-  the seven `data-release="*-hash"` slots in `site/index.html` and
-  `site/downloads/SHA256SUMS.txt` held 0.4.12 digests while the page footer and
-  the deployed page said 0.4.13. Pages hydrates at deploy time, so only the repo
-  preview was wrong. Both now carry the 0.4.13 values and match the live page.
-- That push's Pages run failed on artifact lookup, not content: "No artifacts
-  named github-pages were found", and the re-run reported "Multiple artifacts …
-  count is 2" because attempt 1 kept its upload. A fresh `workflow_dispatch` run
-  46261079672 deployed the same commit green in 34 s; re-running a Pages job
-  that already uploaded is the trap to avoid.
+- https://fuvji.github.io/kaelis/ — 200, `softwareVersion` 0.4.14, footer
+  `v0.4.14`.
+- The committed page carries the seven 0.4.14 digests and sizes, and
+  `site/downloads/SHA256SUMS.txt` is byte-identical to the release copy (both
+  hash to `57ccdc52…`). `releases/latest` resolves v0.4.14.
+- Pages hydrate at deploy time from `releases/latest`. A `main` push that lands
+  before the release publishes can therefore show the new version beside the
+  previous digests for a few minutes; the v0.4.14 release event re-hydrated the
+  page. Do not treat that window as a stale committed sheet.
 - Benchmark lab: 0.3.7 / 0.4.5 / 0.4.6, same `bench-lite` harness. Memory
   86.6 → 18.9 MB (−78%); startup and CLI flat/noise. The 0.4.13 interleaved
   audit is a separate dataset and is not mixed into the chart.
@@ -101,8 +99,8 @@ updated: 2026-11-29
   EXE/setup, macOS DMG/ZIP and Linux `.deb`/AppImage/`tar.gz`. No third-party
   request.
 - Seven artifact slots carry size and SHA-256; the fallbacks now match the
-  v0.4.13 release digests (EXE 16.3 MB, DMG 16.7 MB). The Windows ZIP stays
-  retired from current links.
+  v0.4.14 release digests (EXE 16.3 MB, DMG 16.7 → 16.8 MB). The Windows ZIP
+  stays retired from current links.
 - The sticky header carries a scroll-driven progress hairline with no scroll
   listener; reduced motion and unsupported timelines hide it.
 - Film poster is deferred until the film is within 300 px; the play control is a
@@ -110,13 +108,16 @@ updated: 2026-11-29
 - `content-visibility: auto` remains only on below-fold sections; the graph has
   no continuous dash paint and the aurora drops `will-change`.
 - Local Chromium checks at 320, 390 and 1,440 px passed before 0.4.12; the
-  0.4.13 page change is the version string and seven checksum slots only.
+  0.4.14 page change is the version string, seven checksum slots and seven size
+  slots only.
 
 ## Environment
 
 - This host has **no Rust toolchain**: `cargo`, `rustc`, `rustup`, `~/.cargo`
   and the MSVC Build Tools are absent, so `cargo fmt`, `clippy`, `test` and
-  `build` cannot run here. GitHub CI is the compile and test gate.
+  `build` cannot run here. GitHub CI is the compile and test gate. Formatting
+  was checked with the separate toolchain under `Desktop/droplet/.toolchain`;
+  clippy ran only in CI.
 - `KAELIS_VAULT` is unset; the brain is synced to
   `C:\Users\fuvji\Documents\Obsidian Vault\01-Projects\Kaelis\Brain` with the
   explicit `-VaultPath` argument.
@@ -159,43 +160,27 @@ updated: 2026-11-29
   `configure-pages` v5, `deploy-pages` v4.
 - Dependabot checks Cargo and GitHub Actions weekly in
   `.github/dependabot.yml`; minor and patch Cargo updates are grouped.
-- Six Dependabot PRs are open (#1–#6), all major-version jumps except the
-  grouped actions bump. All six heads are green, read 2026-11-29:
-  - #1 actions group — green in all four jobs;
-  - #3 `tray-icon` 0.19 → 0.26, #4 `sha1` 0.10 → 0.11 and #5 `rfd` 0.15 → 0.16 —
-    green;
-  - #6 `base64` 0.22.1 → 0.23.1 — green in all four jobs (run 46258757288, head
-    `9f54dce`). The Windows-only failure was a stale base, not `base64`: the
-    branch had been cut before 0.4.13, and rebasing it onto `main` cleared CI
-    with no code change;
-  - #2 `zip` 2.6.1 → 9.8.2 — green in all four jobs (run 46260128344, head
-    `19263b6`). `zip = "9"` resolves 9.8.2 once Dependabot rebased the branch.
-    zip 9 returns `ZipResult<Cow<'_, str>>` from `ZipFile::name()` and
-    `ZipArchive::file_names()`, so `foreign.rs`, `launch.rs`, `modmeta.rs`,
-    `mrpack.rs` and `portable.rs` now propagate the error with `?`, skip the
-    entry with `ok()`/`let Ok(..) else { continue }`, and keep one owned name
-    for the checks that follow. The write side is unchanged: `SimpleFileOptions`,
-    `start_file` and `finish` keep their signatures.
-- zip 9.8.2 drops `arbitrary`/`derive_arbitrary` from the lock and adds `nix`,
-  `typed-path` and `constant_time_eq`. No asset size was measured for the bump,
-  so it is recorded, not claimed as a win.
+- Six Dependabot PRs remain open and unmerged (#1–#6): the actions group,
+  `tray-icon` 0.26, `sha1` 0.11, `rfd` 0.16, `base64` 0.23.1 (#6) and `zip`
+  9.8.2 (#2). All six heads were green on 2026-11-29; #6 needed only a rebase
+  and #2 carries the fallible-name migration. 0.4.14 does not include them.
 
 ## Open
 
-- Re-run the full local gate (`fmt`, `clippy`, `test`, release build) on any
-  machine with the toolchain; this host cannot, and CI is the current evidence.
+- The acrylic material and the new radii are compiled and CI-green but were not
+  viewed on a desktop; this host cannot present the window. Treat the DWM
+  backdrop as unverified until someone looks at it on Windows 11.
+- The switch plan is covered by unit tests and the CI build; it has not been run
+  against live Modrinth content, so the first real version switch is still a
+  check.
 - Windows 10's `SetWindowRgn` rounded region is compiled and CI-green but has
-  not been confirmed on a Windows 10 desktop. The Windows 11 path was confirmed
-  for 0.4.12.
-- No startup, memory or idle-CPU benchmark was run for 0.4.13. The last
+  not been confirmed on a Windows 10 desktop.
+- No startup, memory or idle-CPU benchmark was run for 0.4.14. The last
   `tools/bench.ps1` comparison is still 0.4.11 (67 ms CLI, 733 ms empty, 705 ms
   heavy, 90.6/91.0 MB private, 0.00% idle) and stays labelled as such.
-- Keep the brain synced after each release; the 2026-11-29 pass brought the
-  vault from a 0.4.10-era copy (last touched 2026-11-11) to 0.4.13.
-- Review Dependabot major updates instead of merging them by default. Moving
-  past Rust 1.89 requires upgrading `winit`/`eframe` away from `objc2` 0.4.1.
-- Merge the six green Dependabot PRs when the version bump is decided; #2 and #6
-  no longer need code work.
+- Review and merge the six green Dependabot PRs with the next version bump;
+  moving past Rust 1.89 requires upgrading `winit`/`eframe` away from `objc2`
+  0.4.1.
 - A tray-restore click on the published EXE is still a manual check because
   native input injection is unavailable here.
 

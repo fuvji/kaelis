@@ -31,6 +31,10 @@ updated: 2026-11-29
 - 0.4.13 fixes the instance setup chain and adds the Windows 10 rounded-region
   fallback. It is a correctness release; the interleaved benchmark disproved
   the claimed 0.4.11/0.4.12 slowdown rather than inventing a speedup.
+- 0.4.14 is a feature release: an instance can move to another Minecraft version
+  or loader in place, and its content follows. It also adds the DWM acrylic
+  request and one notch of radius. The Windows EXE grew 43,520 B; record the
+  growth, do not call it a size or speed win.
 
 ## Performance claims
 
@@ -70,6 +74,17 @@ updated: 2026-11-29
   loaders cannot install into the same root.
 - Reuse a matching managed runtime whose executable already exists; do not
   redownload it on every Install Java press.
+- A version or loader edit is a content migration, not a string change. Hash
+  every mod, resource pack and shader pack with the same SHA-1 the provider
+  indexes, ask Modrinth's bulk `version_files/update` endpoint for the newest
+  build matching the target, and replace the file only after the download passes
+  its own hash check.
+- Never delete user content during a switch. A file with no target build is
+  renamed to `.disabled`, which Minecraft ignores, and the status line counts it.
+- A vanilla target disables every mod rather than re-resolving jars to some
+  other loader's build, because a vanilla profile cannot load them at all.
+- The default build channel is `release`; the bulk endpoint must not silently
+  install a beta or alpha build into an instance that asked for stable.
 
 ## Window and TLS
 
@@ -80,6 +95,12 @@ updated: 2026-11-29
   restore event.
 - Build one TLS stack, rustls. Do not re-enable reqwest defaults or native-tls;
   keep HTTP/2, charset handling and macOS system-proxy support.
+- The shell asks DWM for `DWMWA_SYSTEMBACKDROP_TYPE` = 3 (the acrylic
+  material) and the immersive dark mode, then keeps the frame borderless. Both
+  attributes are best-effort: a rejection leaves the previous frame, so the
+  window still draws on older Windows builds.
+- Panel fill stays translucent (90 %) on purpose. Raising it back to an opaque
+  colour hides the material and returns the flat look.
 
 ## Packaging
 

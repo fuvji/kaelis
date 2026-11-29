@@ -22,7 +22,7 @@ is embedded in the launcher.
 | Crate | Responsibility |
 | --- | --- |
 | `kaelis-core` | instance metadata, JVM flags, automation, junk cleaner, RAM-only logs, handoff, memory sweeper |
-| `kaelis-api` | Mojang versions, Modrinth/CurseForge, downloads, Fabric/Quilt meta, Forge/NeoForge installers, mrpack, portable archives, repair, hashing, auth, launch |
+| `kaelis-api` | Mojang versions, Modrinth/CurseForge, downloads, Fabric/Quilt meta, Forge/NeoForge installers, mrpack, portable archives, repair, hashing, auth, launch, content switch |
 | `kaelis-gui` | egui shell, content studio, editor, accounts, settings, tray, brand mark |
 | `kaelis-launcher` | CLI and desktop entry point |
 
@@ -57,9 +57,28 @@ relocates all state; each root has its own single-instance guard.
 
 Native shape tokens live in `crates/kaelis-gui/src/lib.rs`:
 
-- `CORNER_SM = 10`, `CORNER_MD = 13`, `CORNER_LG = 15`, `CORNER_XL = 16`.
-- `CONTROL_RADIUS = 11`, `CONTROL_HEIGHT = 26`.
+- `CORNER_SM = 11`, `CORNER_MD = 14`, `CORNER_LG = 17`, `CORNER_XL = 18`.
+- `CONTROL_RADIUS = 12`, `CONTROL_HEIGHT = 26`.
 - No hard 90° panel corners; separators are flat surfaces and hairlines.
+- `GLASS` is 90 % opaque black (alpha 230) and `GLASS_LIGHT` alpha 232, so the
+  DWM backdrop shows through. `platform.rs` asks for the acrylic system backdrop
+  and the immersive dark mode; the UI never paints an opaque sheet over them.
+
+## Content switch
+
+`kaelis-api/src/switch.rs` turns an instance's version or loader edit into a
+content migration:
+
+- `plan` scans `mods/`, `resourcepacks/` and `shaderpacks/`, hashes each file,
+  and asks Modrinth's bulk `version_files/update` endpoint for the newest build
+  that matches the target version and loader.
+- `apply` downloads every planned replacement, verifies its SHA-1, swaps it in,
+  and renames files with no target build to `.disabled` instead of deleting
+  them.
+- A vanilla target disables every mod; the plan is bounded by file count so a
+  huge folder cannot stall the worker.
+- The GUI calls it from `reconcile_content` after a save changes the version or
+  loader, off the UI thread, and reports moved, kept and disabled counts.
 
 The web uses a separate 6/10/14/20/28/999 px scale. See [[Kaelis Web System]].
 
