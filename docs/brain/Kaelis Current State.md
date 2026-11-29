@@ -82,6 +82,11 @@ updated: 2026-11-29
   `site/downloads/SHA256SUMS.txt` held 0.4.12 digests while the page footer and
   the deployed page said 0.4.13. Pages hydrates at deploy time, so only the repo
   preview was wrong. Both now carry the 0.4.13 values and match the live page.
+- That push's Pages run failed on artifact lookup, not content: "No artifacts
+  named github-pages were found", and the re-run reported "Multiple artifacts …
+  count is 2" because attempt 1 kept its upload. A fresh `workflow_dispatch` run
+  46261079672 deployed the same commit green in 34 s; re-running a Pages job
+  that already uploaded is the trap to avoid.
 - Benchmark lab: 0.3.7 / 0.4.5 / 0.4.6, same `bench-lite` harness. Memory
   86.6 → 18.9 MB (−78%); startup and CLI flat/noise. The 0.4.13 interleaved
   audit is a separate dataset and is not mixed into the chart.
@@ -155,15 +160,25 @@ updated: 2026-11-29
 - Dependabot checks Cargo and GitHub Actions weekly in
   `.github/dependabot.yml`; minor and patch Cargo updates are grouped.
 - Six Dependabot PRs are open (#1–#6), all major-version jumps except the
-  grouped actions bump. CI on their heads, read 2026-11-29:
+  grouped actions bump. All six heads are green, read 2026-11-29:
   - #1 actions group — green in all four jobs;
   - #3 `tray-icon` 0.19 → 0.26, #4 `sha1` 0.10 → 0.11 and #5 `rfd` 0.15 → 0.16 —
     green;
-  - #2 `zip` 2.6.1 → 9.5.0 — **red on Windows, Ubuntu and macOS**; the archive
-    API changed across those majors and `kaelis-api` needs a migration before it
-    can land;
-  - #6 `base64` 0.22.1 → 0.23.1 — red on Windows only.
-  Merge none of them by default; #2 and #6 need code work first.
+  - #6 `base64` 0.22.1 → 0.23.1 — green in all four jobs (run 46258757288, head
+    `9f54dce`). The Windows-only failure was a stale base, not `base64`: the
+    branch had been cut before 0.4.13, and rebasing it onto `main` cleared CI
+    with no code change;
+  - #2 `zip` 2.6.1 → 9.8.2 — green in all four jobs (run 46260128344, head
+    `19263b6`). `zip = "9"` resolves 9.8.2 once Dependabot rebased the branch.
+    zip 9 returns `ZipResult<Cow<'_, str>>` from `ZipFile::name()` and
+    `ZipArchive::file_names()`, so `foreign.rs`, `launch.rs`, `modmeta.rs`,
+    `mrpack.rs` and `portable.rs` now propagate the error with `?`, skip the
+    entry with `ok()`/`let Ok(..) else { continue }`, and keep one owned name
+    for the checks that follow. The write side is unchanged: `SimpleFileOptions`,
+    `start_file` and `finish` keep their signatures.
+- zip 9.8.2 drops `arbitrary`/`derive_arbitrary` from the lock and adds `nix`,
+  `typed-path` and `constant_time_eq`. No asset size was measured for the bump,
+  so it is recorded, not claimed as a win.
 
 ## Open
 
@@ -179,6 +194,8 @@ updated: 2026-11-29
   vault from a 0.4.10-era copy (last touched 2026-11-11) to 0.4.13.
 - Review Dependabot major updates instead of merging them by default. Moving
   past Rust 1.89 requires upgrading `winit`/`eframe` away from `objc2` 0.4.1.
+- Merge the six green Dependabot PRs when the version bump is decided; #2 and #6
+  no longer need code work.
 - A tray-restore click on the published EXE is still a manual check because
   native input injection is unavailable here.
 

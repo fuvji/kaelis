@@ -99,7 +99,7 @@ force-add it. Keep the page dependency-free.
 ## Brain sync
 
 ```powershell
-powershell -NoProfile -File tools/sync-brain.ps1 -VaultPath "<vault>" -Subfolder "01-Projects/Kaelis/Brain"
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/sync-brain.ps1 -VaultPath "<vault>" -Subfolder "01-Projects/Kaelis/Brain"
 ```
 
 On this host the vault is `C:\Users\fuvji\Documents\Obsidian Vault`, so the

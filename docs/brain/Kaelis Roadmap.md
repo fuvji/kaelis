@@ -47,8 +47,9 @@ honest "no change" and no version bump for performance alone.
   host, which has no Rust toolchain at all.
 - Review the six open Dependabot PRs (actions group, `zip`, `tray-icon`, `sha1`,
   `rfd`, `base64`); they are major bumps and need a read, not a rubber stamp.
-  `zip` 9.5 (#2) is red on every platform and `base64` 0.23 (#6) is red on
-  Windows, so both need a migration before they can merge.
+  All six heads are green as of 2026-11-29: `base64` 0.23.1 (#6) needed only a
+  rebase onto `main`, and `zip` 9.8.2 (#2) needed the fallible-name migration
+  in `kaelis-api`, which now sits on its branch.
 - Regenerate previews from the tagged binary, never from a stale build.
 - Run accessibility/Lighthouse review on the benchmark lab and hero.
 - Add a check that every screenshot status bar matches the release version.

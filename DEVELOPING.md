@@ -53,7 +53,7 @@ current state. It is Obsidian-compatible (title-case notes, wikilinks,
 properties) and stays flat when synced to a vault:
 
 ```powershell
-powershell -NoProfile -File tools/sync-brain.ps1 -VaultPath "<vault>" -Subfolder "01-Projects/Kaelis/Brain"
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/sync-brain.ps1 -VaultPath "<vault>" -Subfolder "01-Projects/Kaelis/Brain"
 # or set KAELIS_VAULT once
 ```
 
