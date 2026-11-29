@@ -110,10 +110,7 @@ impl SwitchReport {
             parts.push(format!("{} already compatible", self.current));
         }
         if !self.stale.is_empty() {
-            parts.push(format!(
-                "{} disabled as incompatible",
-                self.stale.len()
-            ));
+            parts.push(format!("{} disabled as incompatible", self.stale.len()));
         }
         format!(
             "Switched to Minecraft {}: {}.",
@@ -172,7 +169,10 @@ fn scan_channel(dir: &Path, kind: ContentKind) -> Vec<LocalFile> {
             } else {
                 name.clone()
             };
-            if !extensions.iter().any(|ext| base.ends_with(&format!(".{ext}"))) {
+            if !extensions
+                .iter()
+                .any(|ext| base.ends_with(&format!(".{ext}")))
+            {
                 return None;
             }
             Some(LocalFile {
@@ -436,8 +436,7 @@ pub async fn apply(
         }
         std::fs::create_dir_all(mv.kind.install_dir(instance_root))?;
         tasks.push(
-            crate::downloader::DownloadTask::new(&mv.url, target, &mv.sha1)
-                .with_size(mv.size),
+            crate::downloader::DownloadTask::new(&mv.url, target, &mv.sha1).with_size(mv.size),
         );
     }
     if !tasks.is_empty() {
@@ -548,8 +547,13 @@ mod tests {
             "same".to_owned(),
             version("AANobbMI", "0.6.0", "sodium.jar", "same"),
         )]);
-        let (moves, current, stale) =
-            plan_channel(ContentKind::Mod, &files, &hashes, &versions, &HashMap::new());
+        let (moves, current, stale) = plan_channel(
+            ContentKind::Mod,
+            &files,
+            &hashes,
+            &versions,
+            &HashMap::new(),
+        );
         assert!(moves.is_empty());
         assert_eq!(current, 1);
         assert!(stale.is_empty());
@@ -559,12 +563,14 @@ mod tests {
     fn a_disabled_file_stays_disabled_after_the_swap() {
         let files = vec![local("old.jar", true)];
         let hashes = vec![("old".to_owned(), true)];
-        let versions = HashMap::from([(
-            "old".to_owned(),
-            version("p", "2", "new.jar", "new"),
-        )]);
-        let (moves, _, _) =
-            plan_channel(ContentKind::Mod, &files, &hashes, &versions, &HashMap::new());
+        let versions = HashMap::from([("old".to_owned(), version("p", "2", "new.jar", "new"))]);
+        let (moves, _, _) = plan_channel(
+            ContentKind::Mod,
+            &files,
+            &hashes,
+            &versions,
+            &HashMap::new(),
+        );
         assert!(moves[0].disabled);
     }
 
