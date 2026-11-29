@@ -41,6 +41,6 @@ pub use mods::{
 pub use portable::{ExportReport, ImportReport, PortableError, export_instance, import_instance};
 pub use release::{LauncherRelease, is_newer, latest as latest_release};
 pub use repair::{DuplicateRepair, RepairReport};
-pub use updater::{PreparedUpdate, UpdateAsset};
 pub use switch::{ContentMove, StaleFile, SwitchError, SwitchReport};
+pub use updater::{PreparedUpdate, UpdateAsset};
 pub use updates::{ModUpdate, UpdateError, UpdateReport, apply_update, check_updates};
