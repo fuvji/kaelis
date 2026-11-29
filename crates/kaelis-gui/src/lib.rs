@@ -3768,7 +3768,7 @@ impl KaelisApp {
             },
         );
         if let Some(previous) = previous {
-            self.reconcile_content(&previous, &saved, context);
+            self.reconcile_content(&previous, &saved, context.clone());
         }
     }
 
