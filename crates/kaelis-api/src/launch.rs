@@ -487,7 +487,8 @@ fn extract_natives(
             let mut archive = zip::ZipArchive::new(std::fs::File::open(jar_path)?)?;
             for index in 0..archive.len() {
                 let mut entry = archive.by_index(index)?;
-                if entry.is_dir() || entry.name().starts_with("META-INF/") {
+                let entry_name = entry.name()?.into_owned();
+                if entry.is_dir() || entry_name.starts_with("META-INF/") {
                     continue;
                 }
                 if entry
@@ -496,7 +497,7 @@ fn extract_natives(
                 {
                     continue;
                 }
-                let Some(relative) = safe_archive_path(entry.name()) else {
+                let Some(relative) = safe_archive_path(&entry_name) else {
                     continue;
                 };
                 let destination = if is_maven_native {
@@ -516,7 +517,7 @@ fn extract_natives(
                     native_dir.join(
                         relative
                             .file_name()
-                            .ok_or_else(|| LaunchError::UnsafePath(entry.name().to_owned()))?,
+                            .ok_or_else(|| LaunchError::UnsafePath(entry_name.clone()))?,
                     )
                 } else {
                     native_dir.join(relative)

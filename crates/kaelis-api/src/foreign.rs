@@ -411,7 +411,7 @@ fn extract_foreign(
         if entry.is_dir() {
             continue;
         }
-        let raw = entry.name().to_owned();
+        let raw = entry.name()?.into_owned();
         if raw.ends_with('/') {
             continue;
         }
@@ -518,18 +518,19 @@ fn has_entry<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, name: &str) -> bool {
     let needle = name.replace('\\', "/");
     (0..zip.len()).any(|index| {
         zip.by_index_raw(index)
-            .map(|entry| {
-                let raw = entry.name().replace('\\', "/");
+            .ok()
+            .and_then(|entry| entry.name().ok().map(std::borrow::Cow::into_owned))
+            .is_some_and(|raw| {
+                let raw = raw.replace('\\', "/");
                 raw == needle || raw.ends_with(&format!("/{needle}"))
             })
-            .unwrap_or(false)
     })
 }
 
 fn find_prefix<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, name: &str) -> Option<String> {
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index).ok()?;
-        let raw = entry.name().replace('\\', "/");
+        let raw = entry.name().ok()?.replace('\\', "/");
         if raw == name {
             return Some(String::new());
         }
@@ -549,7 +550,7 @@ fn single_root_prefix<R: Read + Seek>(
     let mut prefix: Option<String> = None;
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index)?;
-        let raw = entry.name().replace('\\', "/");
+        let raw = entry.name()?.replace('\\', "/");
         let trimmed = raw.trim_start_matches("./");
         let Some((first, _)) = trimmed.split_once('/') else {
             return Ok(None);
@@ -579,7 +580,7 @@ fn looks_like_game_files<R: Read + Seek>(
     ];
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index)?;
-        let raw = entry.name().replace('\\', "/");
+        let raw = entry.name()?.replace('\\', "/");
         let relative = raw.trim_start_matches("./");
         if MARKERS
             .iter()
@@ -671,7 +672,10 @@ fn detect_loader(path: &Path) -> String {
         let Ok(entry) = zip.by_index_raw(index) else {
             continue;
         };
-        let name = entry.name().replace('\\', "/").to_ascii_lowercase();
+        let Ok(raw) = entry.name() else {
+            continue;
+        };
+        let name = raw.replace('\\', "/").to_ascii_lowercase();
         if !name.ends_with(".jar") {
             continue;
         }
