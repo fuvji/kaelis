@@ -146,6 +146,15 @@ struct LocalFile {
     disabled: bool,
 }
 
+/// One channel's files, their hashes, and the provider's answer, gathered
+/// before the bulk metadata call names every row.
+struct ChannelScan {
+    kind: ContentKind,
+    files: Vec<LocalFile>,
+    hashes: Vec<(String, bool)>,
+    versions: HashMap<String, ModVersion>,
+}
+
 fn scan_channel(dir: &Path, kind: ContentKind) -> Vec<LocalFile> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -371,12 +380,7 @@ pub async fn plan(
     let mut project_ids = Vec::new();
     // Per-channel answers are collected first so one bulk metadata call names
     // every row. Hashes travel with their files: one pass reads each file once.
-    let mut per_channel: Vec<(
-        ContentKind,
-        Vec<LocalFile>,
-        Vec<(String, bool)>,
-        HashMap<String, ModVersion>,
-    )> = Vec::new();
+    let mut per_channel: Vec<ChannelScan> = Vec::new();
     for kind in CHANNELS {
         let dir = kind.install_dir(&instance.root);
         let mut files = scan_channel(&dir, kind);
@@ -387,6 +391,15 @@ pub async fn plan(
             report.skipped += files.len() - MAX_FILES;
             files.truncate(MAX_FILES);
         }
+        // A vanilla instance cannot load a mod at all, so every jar is stale by
+        // definition instead of being re-resolved to some other loader's build.
+        if kind == ContentKind::Mod && target_loader.eq_ignore_ascii_case("vanilla") {
+            report.stale.extend(files.into_iter().map(|file| StaleFile {
+                kind,
+                file: file.name,
+            }));
+            continue;
+        }
         let hashes = hash_files(&files)?;
         let wire = hashes
             .iter()
@@ -395,13 +408,24 @@ pub async fn plan(
         let versions =
             matching_versions(client, kind, &wire, target_version, target_loader).await?;
         project_ids.extend(versions.values().map(|version| version.project_id.clone()));
-        per_channel.push((kind, files, hashes, versions));
+        per_channel.push(ChannelScan {
+            kind,
+            files,
+            hashes,
+            versions,
+        });
     }
     project_ids.sort();
     project_ids.dedup();
     let projects = project_metadata(client, &project_ids).await;
-    for (kind, files, hashes, versions) in per_channel {
-        let (moves, current, stale) = plan_channel(kind, &files, &hashes, &versions, &projects);
+    for scan in per_channel {
+        let (moves, current, stale) = plan_channel(
+            scan.kind,
+            &scan.files,
+            &scan.hashes,
+            &scan.versions,
+            &projects,
+        );
         report.moves.extend(moves);
         report.current += current;
         report.stale.extend(stale);
