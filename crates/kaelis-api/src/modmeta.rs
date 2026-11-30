@@ -261,13 +261,14 @@ fn read_nested_jars<R: Read + std::io::Seek>(
 ) {
     let names = archive
         .file_names()
+        .filter_map(|name| name.ok())
         .filter(|name| {
             let lower = name.to_ascii_lowercase();
             lower.ends_with(".jar")
                 && (lower.starts_with("meta-inf/jars/") || lower.starts_with("meta-inf/versions/"))
         })
         .take(MAX_NESTED_JARS)
-        .map(str::to_owned)
+        .map(std::borrow::Cow::into_owned)
         .collect::<Vec<_>>();
     for name in names {
         let Ok(entry) = archive.by_name(&name) else {
