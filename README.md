@@ -22,7 +22,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <a href="https://twitter.com/intent/tweet?text=Kaelis%20%E2%80%94%20a%20native%20Rust%20Minecraft%20launcher%20that%20opens%20in%20297%20ms%20and%20idles%20at%200.00%25%20CPU.&hashtags=Kaelis,Minecraft,Rust&url=https%3A%2F%2Ffuvji.github.io%2Fkaelis%2F">Share <b>#Kaelis</b></a> ·
+  <a href="https://twitter.com/intent/tweet?text=Kaelis%20%E2%80%94%20a%20native%20Rust%20Minecraft%20launcher%20built%20for%20speed%20and%20a%20small%20footprint%2C%20with%200.00%25%20idle%20CPU.&hashtags=Kaelis,Minecraft,Rust&url=https%3A%2F%2Ffuvji.github.io%2Fkaelis%2F">Share <b>#Kaelis</b></a> ·
   <a href="https://www.reddit.com/submit?url=https%3A%2F%2Ffuvji.github.io%2Fkaelis%2F&title=Kaelis%20%E2%80%94%20the%20fastest%2C%20lightest%20Minecraft%20launcher">Reddit</a> ·
   <a href="https://github.com/fuvji/kaelis/stargazers">Star on GitHub</a>
 </p>
@@ -180,6 +180,10 @@ the OS credential store; the access token stays in zeroising memory.
   versions the Mojang manifest supplies, and saving a new version re-resolves
   every installed mod, resource pack and shader pack for it. Play installs the
   new game files, Java runtime and loader that are still missing.
+- **The switch is one safe job.** It installs stable releases only, keeps an
+  already disabled file disabled, and reports files left unchecked by the
+  400-file cap. Play and Edit wait until it ends, so a game cannot start against
+  half-switched content.
 - **The acrylic request is gone.** The shell paints every pixel opaque, so the
   Windows 11 backdrop could not show through; the request only asked the
   compositor for a material. Removing it leaves the fastest solid path.
@@ -201,7 +205,8 @@ The difference is within run-to-run noise and is not claimed as a speedup.
   first launch, and the status line reports the count.
 - **Acrylic glass instead of a painted panel.** The frameless window requests
   DWM's acrylic backdrop and dark material on Windows 11; Windows 10 keeps the
-  painted surface and its rounded native region.
+  painted surface and its rounded native region. The opaque shell hid the
+  material; 0.4.15 removes the request.
 - **Smoother corners.** Radii step up to 11/14/17/18 px with 12 px controls,
   and the shell fill is 90 % opaque so the material shows through. The palette
   is unchanged.

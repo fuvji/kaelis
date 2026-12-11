@@ -91,12 +91,20 @@ impl SwitchReport {
 
     pub fn summary(&self) -> String {
         if self.moves.is_empty() && self.stale.is_empty() {
-            return format!(
-                "Everything already fits Minecraft {} ({} file{} checked).",
+            let mut text = format!(
+                "Everything checked fits Minecraft {} ({} file{} checked",
                 self.target_version,
                 self.current,
                 if self.current == 1 { "" } else { "s" }
             );
+            if self.skipped > 0 {
+                text.push_str(&format!(
+                    ", {} left unchecked by the {}-file cap",
+                    self.skipped, MAX_FILES
+                ));
+            }
+            text.push_str(").");
+            return text;
         }
         let mut parts = Vec::new();
         if !self.moves.is_empty() {
@@ -111,6 +119,9 @@ impl SwitchReport {
         }
         if !self.stale.is_empty() {
             parts.push(format!("{} disabled as incompatible", self.stale.len()));
+        }
+        if self.skipped > 0 {
+            parts.push(format!("{} left unchecked by the file cap", self.skipped));
         }
         format!(
             "Switched to Minecraft {}: {}.",
@@ -210,6 +221,22 @@ fn safe_name(name: &str, kind: ContentKind) -> bool {
             .any(|ext| lower.ends_with(&format!(".{ext}")))
 }
 
+/// Validate the provider name first, then add the `.disabled` suffix.
+///
+/// `safe_name` accepts only the channel extension, so checking the suffixed
+/// name would reject every replacement of an already disabled file. The suffix
+/// is a local marker, not part of the provider name.
+fn staged_name(mv: &ContentMove) -> Result<String, SwitchError> {
+    if !safe_name(&mv.to_file, mv.kind) {
+        return Err(SwitchError::UnsafeFile(mv.to_file.clone()));
+    }
+    Ok(if mv.disabled {
+        format!("{}.disabled", mv.to_file)
+    } else {
+        mv.to_file.clone()
+    })
+}
+
 fn hash_files(files: &[LocalFile]) -> Result<Vec<(String, bool)>, SwitchError> {
     files
         .iter()
@@ -220,6 +247,33 @@ fn hash_files(files: &[LocalFile]) -> Result<Vec<(String, bool)>, SwitchError> {
         .collect()
 }
 
+/// Request body for Modrinth's bulk update endpoint.
+///
+/// `version_types` is the API's release-channel filter. The project decision is
+/// stable-only: a version switch must not silently install a beta or alpha
+/// build. Keeping the body in one helper makes that rule testable without a
+/// server.
+fn update_body(
+    kind: ContentKind,
+    hashes: &[String],
+    target_version: &str,
+    target_loader: &str,
+) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "hashes": hashes,
+        "algorithm": "sha1",
+        "game_versions": [target_version],
+        "version_types": ["release"],
+    });
+    // Loader facets only exist for mods; a shader pack works on any loader. A
+    // vanilla target asks without a loader so a mod that does ship a compatible
+    // build is still found.
+    if kind.uses_loader() && !target_loader.eq_ignore_ascii_case("vanilla") {
+        body["loaders"] = serde_json::json!([target_loader.to_ascii_lowercase()]);
+    }
+    body
+}
+
 /// The newest build of each hashed file that matches the target, keyed by hash.
 async fn matching_versions(
     client: &reqwest::Client,
@@ -228,17 +282,7 @@ async fn matching_versions(
     target_version: &str,
     target_loader: &str,
 ) -> Result<HashMap<String, ModVersion>, SwitchError> {
-    let mut body = serde_json::json!({
-        "hashes": hashes,
-        "algorithm": "sha1",
-        "game_versions": [target_version],
-    });
-    // Loader facets only exist for mods; a shader pack works on any loader. A
-    // vanilla target asks without a loader so a mod that does ship a compatible
-    // build is still found.
-    if kind.uses_loader() && !target_loader.eq_ignore_ascii_case("vanilla") {
-        body["loaders"] = serde_json::json!([target_loader.to_ascii_lowercase()]);
-    }
+    let body = update_body(kind, hashes, target_version, target_loader);
     let url = format!("{MODRINTH_API}/version_files/update");
     let response = crate::retry::get_with_retry(&crate::retry::RetryPolicy::default(), || {
         client
@@ -446,14 +490,7 @@ pub async fn apply(
     let mut seen = HashSet::new();
     let mut tasks = Vec::new();
     for mv in &report.moves {
-        let name = if mv.disabled {
-            format!("{}.disabled", mv.to_file)
-        } else {
-            mv.to_file.clone()
-        };
-        if !safe_name(&name, mv.kind) {
-            return Err(SwitchError::UnsafeFile(name));
-        }
+        let name = staged_name(mv)?;
         let target = mv.kind.install_dir(instance_root).join(&name);
         if !seen.insert(target.clone()) {
             continue;
@@ -468,11 +505,7 @@ pub async fn apply(
     }
     for mv in &report.moves {
         let previous = mv.kind.install_dir(instance_root).join(&mv.from_file);
-        let name = if mv.disabled {
-            format!("{}.disabled", mv.to_file)
-        } else {
-            mv.to_file.clone()
-        };
+        let name = staged_name(mv)?;
         let target = mv.kind.install_dir(instance_root).join(&name);
         if previous != target && previous.is_file() {
             std::fs::remove_file(&previous)?;
@@ -496,7 +529,9 @@ pub async fn apply(
 
 #[cfg(test)]
 mod tests {
-    use super::{ContentMove, LocalFile, SwitchReport, plan_channel, safe_name};
+    use super::{
+        ContentMove, LocalFile, SwitchReport, plan_channel, safe_name, staged_name, update_body,
+    };
     use crate::modrinth::{FileHashes, ModVersion, ModVersionFile, ProjectInfo};
     use crate::mods::ContentKind;
     use std::collections::HashMap;
@@ -638,6 +673,44 @@ mod tests {
         assert!(summary.contains("1.20.1"));
         assert!(summary.contains("1 file replaced"));
         assert!(summary.contains("2 already compatible"));
+    }
+
+    #[test]
+    fn a_disabled_replacement_is_staged_with_the_suffix() {
+        let mv = ContentMove {
+            kind: ContentKind::Mod,
+            project_id: "x".to_owned(),
+            title: "X".to_owned(),
+            from_file: "old.jar.disabled".to_owned(),
+            to_file: "new.jar".to_owned(),
+            url: String::new(),
+            sha1: String::new(),
+            size: 1,
+            disabled: true,
+            channel: "release".to_owned(),
+        };
+        assert_eq!(staged_name(&mv).unwrap(), "new.jar.disabled");
+    }
+
+    #[test]
+    fn the_update_body_asks_for_stable_releases_only() {
+        let body = update_body(ContentKind::Mod, &["abc".to_owned()], "1.21.1", "fabric");
+        assert_eq!(body["version_types"], serde_json::json!(["release"]));
+        assert_eq!(body["loaders"], serde_json::json!(["fabric"]));
+        assert_eq!(body["game_versions"], serde_json::json!(["1.21.1"]));
+    }
+
+    #[test]
+    fn the_summary_names_files_left_unchecked() {
+        let report = SwitchReport {
+            target_version: "1.21.1".to_owned(),
+            current: 400,
+            skipped: 25,
+            ..SwitchReport::default()
+        };
+        let summary = report.summary();
+        assert!(summary.contains("25 left unchecked"), "{summary}");
+        assert!(summary.contains("file cap"), "{summary}");
     }
 
     #[test]

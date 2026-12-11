@@ -34,10 +34,10 @@ cargo build --release -p kaelis-launcher
 powershell -NoProfile -File tools/serve-site.ps1 -Port 8088
 ```
 
-This Windows host has no Rust toolchain installed (`cargo`, `rustc`, `rustup`
-and the MSVC Build Tools are absent), so no local fmt, clippy, test or build can
-run. Use GitHub CI as the compile/test gate and say so plainly; do not claim a
-local build passed.
+This Windows host has a local MSVC Rust toolchain (`cargo`, `rustc` and the
+Visual Studio C++ build tools). Run the local commands above before a push. CI
+is still the independent compile/test gate and the only source of published
+binaries; release builds pin Rust 1.89.0.
 
 ## Release contract
 

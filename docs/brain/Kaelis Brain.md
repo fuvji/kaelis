@@ -36,21 +36,24 @@ copy it into Obsidian with
 
 ## Current snapshot
 
-- Latest release: **v0.4.14** (2026-11-29).
-- Workspace: **0.4.14** — saving a new Minecraft version or loader on an
-  instance now re-resolves its mods, resource packs and shader packs through
-  Modrinth's bulk hash endpoint, replaces files only after the SHA-1 check and
-  disables what has no target build. The shell asks DWM for the acrylic
-  backdrop, rounds one notch further (11/14/17/18 px) and drops panel fill to
-  90 % so the material reads.
-- Product page: https://fuvji.github.io/kaelis/ (live at v0.4.14).
-- Feature release: no new startup, memory, idle-CPU or size claim. The Windows
-  EXE is 17,142,272 B, 43,520 B above 0.4.13.
+- Latest published release: **v0.4.14** (2026-11-29). **v0.4.15 is prepared**
+  in the workspace and awaits the protected push and tag.
+- Workspace: **0.4.15** — Content streams each catalogue as it answers, a
+  completed scan is cached per instance, snapshots default off, the instance
+  version is a combo box, and the no-op acrylic request is removed. The switch
+  asks Modrinth for stable releases only and is single-flight; Play and Edit wait
+  for it.
+- Product page: https://fuvji.github.io/kaelis/ (live at v0.4.14 until the
+  0.4.15 push and release deploy).
+- Local release build: 16,631,296 B before the final switch fixes; re-measured
+  after the final build. The GitHub asset uses Rust 1.89.0 and is recorded
+  separately.
+- `tools/bench.ps1`, five runs, 2026-12-11, local build: 62 ms CLI, 396 ms empty
+  window, 514 ms with 200 jars, 91.0/91.8 MB private, 0.00 % idle. 0.4.14 was
+  62 / 422 / 539 ms and 91.1/91.8 MB. The 26/25 ms difference is inside host
+  noise; no speedup is claimed.
 - Historical `bench-lite` memory: **18.9 MB**, down from 86.6 MB on 0.3.7.
-- 0.4.13 interleaved audit (nine rotated runs, one session): median startup
-  568.6 ms (0.4.10), 508.3 ms (0.4.11), 498.7 ms (0.4.12) with p95 of
-  692.6/691.9/686.7 ms. The newer builds are not slower; the 733 ms reading was
-  run-to-run noise. 0.4.14 has no benchmark.
+  The site labels those 297 ms / 18.9 MB figures as the 0.4.6 bench-lite run.
 - Repo: https://github.com/fuvji/kaelis
 
 ## Update checklist

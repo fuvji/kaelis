@@ -89,14 +89,18 @@ content migration:
 
 - `plan` scans `mods/`, `resourcepacks/` and `shaderpacks/`, hashes each file,
   and asks Modrinth's bulk `version_files/update` endpoint for the newest build
-  that matches the target version and loader.
-- `apply` downloads every planned replacement, verifies its SHA-1, swaps it in,
-  and renames files with no target build to `.disabled` instead of deleting
-  them.
-- A vanilla target disables every mod; the plan is bounded by file count so a
-  huge folder cannot stall the worker.
+  that matches the target version and loader. The body sends
+  `version_types: ["release"]`; a beta or alpha build cannot enter the plan.
+- `apply` validates the provider name **before** appending `.disabled`, so an
+  already disabled file can be replaced without failing the whole batch. It
+  downloads every planned replacement, verifies its SHA-1, swaps it in, and
+  renames files with no target build to `.disabled` instead of deleting them.
+- A vanilla target disables every mod; the plan is bounded by 400 files per
+  channel and reports the skipped count instead of calling them compatible.
 - The GUI calls it from `reconcile_content` after a save changes the version or
-  loader, off the UI thread, and reports moved, kept and disabled counts.
+  loader, off the UI thread. `switching_instance` makes it single-flight; Play
+  and Edit wait until the `ContentSwitched` event clears it. A second switch
+  cannot race the first, and a running game blocks the switch.
 
 The web uses a separate 6/10/14/20/28/999 px scale. See [[Kaelis Web System]].
 

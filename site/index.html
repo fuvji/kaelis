@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kaelis — the fastest, lightest Minecraft launcher</title>
-<meta name="description" content="Kaelis is a native Rust Minecraft launcher: a 297 ms window, 18.9 MB idle working set, 0.00% idle CPU. Instances, mods, modpacks, shaders and accounts in one window. No telemetry, no admin rights.">
+<meta name="description" content="Kaelis is a native Rust Minecraft launcher. The 0.4.6 bench-lite run measured a 297 ms window, 18.9 MB idle working set and 0.00% idle CPU. Instances, mods, modpacks, shaders and accounts in one window. No telemetry, no admin rights.">
 <meta name="keywords" content="Minecraft launcher, fastest Minecraft launcher, lightest Minecraft launcher, Rust launcher, Fabric launcher, Quilt launcher, mod manager, modpack installer, macOS Minecraft launcher, Linux Minecraft launcher, Kaelis, #Kaelis">
 <meta name="author" content="Kaelis Labs">
 <meta name="theme-color" content="#08090b">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Kaelis">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Kaelis — the fastest, lightest Minecraft launcher">
-<meta property="og:description" content="A native Rust launcher with a 297 ms window, 18.9 MB idle working set and 0.00% idle CPU. One window for instances, content and accounts.">
+<meta property="og:description" content="A native Rust launcher. The 0.4.6 bench-lite run measured a 297 ms window, 18.9 MB idle working set and 0.00% idle CPU. One window for instances, content and accounts.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fuvji.github.io/kaelis/">
 <meta property="og:image" content="https://fuvji.github.io/kaelis/assets/og-kaelis.jpg">
@@ -21,7 +21,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Kaelis — the fastest, lightest Minecraft launcher">
-<meta name="twitter:description" content="Native Rust. 297 ms window, 18.9 MB idle, 0.00% idle CPU. #Kaelis">
+<meta name="twitter:description" content="Native Rust. 0.4.6 bench-lite: 297 ms window, 18.9 MB idle, 0.00% idle CPU. #Kaelis">
 <meta name="twitter:image" content="https://fuvji.github.io/kaelis/assets/og-kaelis.jpg">
 <link rel="icon" href="assets/kaelis-mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/kaelis-touch.png">
@@ -36,7 +36,7 @@
       "@id": "https://fuvji.github.io/kaelis/#app",
       "name": "Kaelis",
       "alternateName": "Kaelis Minecraft Launcher",
-      "description": "A native Rust Minecraft launcher with one workspace for instances, mods, resource packs, shaders, and modpacks. Opens in 297 ms and idles at 0.00% CPU.",
+      "description": "A native Rust Minecraft launcher with one workspace for instances, mods, resource packs, shaders, and modpacks. The 0.4.6 bench-lite run measured a 297 ms window and 0.00% idle CPU.",
       "applicationCategory": "GameApplication",
       "applicationSubCategory": "Minecraft launcher",
       "operatingSystem": "Windows 10, Windows 11, macOS 11, Linux",
@@ -89,7 +89,7 @@
         {
           "@type": "Question",
           "name": "How fast is Kaelis?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Measured on one machine: 63 ms for --version, 297 ms to a full window, 18.9 MB idle working set, and 0.00% idle CPU." }
+          "acceptedAnswer": { "@type": "Answer", "text": "Measured on one machine with the 0.4.6 build and bench-lite: 63 ms for --version, 297 ms to a full window, 18.9 MB idle working set, and 0.00% idle CPU." }
         },
         {
           "@type": "Question",
@@ -1314,8 +1314,8 @@
         <a class="btn btn-ghost" href="#film">Watch the 26 s film</a>
       </div>
       <div class="hero-meta">
-        <span><b>297 ms</b> to a full window</span>
-        <span><b>18.9 MB</b> idle working set</span>
+        <span><b>297 ms</b> to a full window <small>0.4.6 bench-lite</small></span>
+        <span><b>18.9 MB</b> idle working set <small>0.4.6 bench-lite</small></span>
         <span><b>0.00%</b> idle CPU</span>
         <span><b>0</b> telemetry</span>
       </div>

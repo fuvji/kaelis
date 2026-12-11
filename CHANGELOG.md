@@ -19,6 +19,11 @@ Every released change, newest first. The product page keeps only the latest.
   instead of asking for a typed id. Saving a new version still re-resolves every
   mod, resource pack and shader pack, and Play repairs the missing game files,
   Java runtime and loader.
+- **The switch is stable-only and single-flight.** The bulk update asks Modrinth
+  for `release` versions, so a beta or alpha build cannot slip in. A previously
+  disabled replacement keeps its `.disabled` suffix, files beyond the 400-file
+  cap are reported instead of counted as compatible, and Play or Edit waits for
+  the switch to end. A second switch cannot start while one runs.
 - **Removed the no-op acrylic request.** 0.4.14 asked DWM for a blurred
   backdrop behind an opaque surface, so it could not show and only added a
   compositor request. The solid path, rounded corners, dark theme and palette
@@ -35,10 +40,10 @@ Every released change, newest first. The product page keeps only the latest.
   compatible build is replaced after its SHA-1 check; a file with no build is
   disabled instead of crashing the first launch. The status line reports how
   many moved, how many already matched, and how many were disabled.
-- **Acrylic window material.** The frameless shell asks DWM for the acrylic
-  backdrop and the dark material, so the window reads as translucent glass
-  instead of a painted opaque panel. Windows 10 rejects those attributes and
-  keeps the painted surface; the rounded-region fallback is unchanged.
+- **Acrylic window material.** The frameless shell asked DWM for the acrylic
+  backdrop and the dark material. The opaque surface hid it, so it never read
+  as glass; 0.4.15 removes the dead request. Windows 10 rejected the attributes
+  and kept the painted surface; the rounded-region fallback is unchanged.
 - **Softer geometry.** Panel, card, control and menu radii move up one step
   (10/13/15/16 to 11/14/17/18, control 11 to 12) and the shell fill sits at
   90 % instead of 96 %, so the material reads through without changing a single

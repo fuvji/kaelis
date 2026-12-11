@@ -983,6 +983,9 @@ pub struct KaelisApp {
     installing_instance: Option<String>,
     installing_runtime: Option<String>,
     installing_loader: Option<String>,
+    /// Instance whose content is being re-resolved after a version or loader
+    /// edit. One switch owns the UI at a time; Play and Edit wait for it.
+    switching_instance: Option<String>,
     new_instance_name: String,
     new_instance_version: String,
     new_instance_loader: String,
@@ -1449,6 +1452,7 @@ impl KaelisApp {
             installing_instance: None,
             installing_runtime: None,
             installing_loader: None,
+            switching_instance: None,
             // Screenshot fixtures can pre-fill the name to capture the
             // conflict state without automating keyboard input.
             new_instance_name: std::env::var("KAELIS_SCREENSHOT_NAME").unwrap_or_default(),
@@ -2900,15 +2904,17 @@ impl KaelisApp {
     /// Rebuild every presentation value for the current result set. A partial
     /// provider answer and a completed page both pass through here, so the two
     /// paths cannot drift apart.
-    fn apply_mod_search_view(&mut self, context: &egui::Context, page_received: u32) {
+    fn apply_mod_search_view(&mut self, context: &egui::Context) {
         self.mod_rows = build_mod_rows(&self.mod_results.items, &self.mod_results_query);
         let loaded = self.mod_results.items.len() as u32;
+        // Use the merged count. A short or failed final provider must not hide
+        // "Load more" when the other provider filled a page.
         self.mod_has_more = self.mod_search_pending == 0
-            && page_received > 0
+            && loaded > 0
             && if self.mod_results.total > 0 {
                 loaded < self.mod_results.total
             } else {
-                page_received >= MOD_SEARCH_LIMIT
+                loaded >= MOD_SEARCH_LIMIT
             };
         let installed_count = self
             .mod_results
@@ -2951,7 +2957,11 @@ impl KaelisApp {
         };
         // A background search must never overwrite an install or repair
         // activity line: that is the one status the user is waiting on.
-        if self.installing_job.is_none() && !self.repairing_mods {
+        if self.installing_job.is_none()
+            && !self.repairing_mods
+            && self.modpack_installing.is_none()
+            && self.switching_instance.is_none()
+        {
             self.set_status(kind, text);
         }
         let generation = self.mod_icon_generation;
@@ -3768,6 +3778,13 @@ impl KaelisApp {
     }
 
     fn begin_edit(&mut self, instance: Instance) {
+        if self.switching_instance.is_some() {
+            self.set_status(
+                StatusKind::Warning,
+                "Wait for the content switch to finish before editing an instance.",
+            );
+            return;
+        }
         self.edit_icon = instance
             .icon
             .as_ref()
@@ -3964,6 +3981,19 @@ impl KaelisApp {
         if !version_changed && !loader_changed {
             return;
         }
+        if self.switching_instance.is_some()
+            || self.installing_instance.is_some()
+            || self.installing_runtime.is_some()
+            || self.installing_loader.is_some()
+            || self.installing_job.is_some()
+            || self.modpack_installing.is_some()
+        {
+            self.set_status(
+                StatusKind::Warning,
+                "Wait for the current install or content switch to finish before starting another.",
+            );
+            return;
+        }
         if self.running_instances.contains(&after.id) {
             self.set_status(
                 StatusKind::Warning,
@@ -3976,6 +4006,7 @@ impl KaelisApp {
         let http = self.http.clone();
         let sender = self.sender.clone();
         let repaint = context;
+        self.switching_instance = Some(instance_id.clone());
         self.set_status(
             StatusKind::Busy,
             format!("Matching content to Minecraft {}…", instance.mc_version),
@@ -4921,10 +4952,15 @@ impl KaelisApp {
         if self.installing_instance.is_some()
             || self.installing_runtime.is_some()
             || self.installing_loader.is_some()
+            || self.switching_instance.is_some()
         {
             self.set_status(
                 StatusKind::Warning,
-                "Wait for the current installation to finish.",
+                if self.switching_instance.is_some() {
+                    "Wait for the content switch to finish before playing."
+                } else {
+                    "Wait for the current installation to finish."
+                },
             );
             return;
         }
@@ -5486,7 +5522,6 @@ impl KaelisApp {
                 if generation != self.mod_search_generation {
                     return;
                 }
-                let page_received = results.items.len() as u32;
                 if results.offset == 0 {
                     self.mod_results = results;
                     self.mod_results_query = query;
@@ -5517,7 +5552,7 @@ impl KaelisApp {
                     }
                 }
                 self.search_busy = self.mod_search_pending != 0;
-                self.apply_mod_search_view(context, page_received);
+                self.apply_mod_search_view(context);
             }
             GuiEvent::ModSearchPartial {
                 generation,
@@ -5535,7 +5570,6 @@ impl KaelisApp {
                 self.mod_search_received |= bit;
                 self.mod_search_pending &= !bit;
                 self.search_busy = self.mod_search_pending != 0;
-                let page_received = results.items.len() as u32;
                 if self.mod_stream_reset {
                     self.mod_results.absorb(results);
                 } else {
@@ -5548,7 +5582,7 @@ impl KaelisApp {
                     self.preview_key = None;
                     self.mod_stream_reset = true;
                 }
-                self.apply_mod_search_view(context, page_received);
+                self.apply_mod_search_view(context);
             }
             GuiEvent::ModIcon {
                 generation,
@@ -5788,27 +5822,32 @@ impl KaelisApp {
             GuiEvent::ContentSwitched {
                 instance_id,
                 result,
-            } => match result {
-                Ok(report) => {
-                    if self
-                        .selected_instance()
-                        .map(|instance| instance.id.as_str())
-                        == Some(instance_id.as_str())
-                    {
-                        self.refresh_installed();
-                    }
-                    let kind = if report.stale.is_empty() {
-                        StatusKind::Success
-                    } else {
-                        StatusKind::Warning
-                    };
-                    self.set_status(kind, report.summary());
+            } => {
+                if self.switching_instance.as_deref() == Some(instance_id.as_str()) {
+                    self.switching_instance = None;
                 }
-                Err(error) => self.set_status(
-                    StatusKind::Error,
-                    format!("Content could not follow the version change: {error}"),
-                ),
-            },
+                match result {
+                    Ok(report) => {
+                        if self
+                            .selected_instance()
+                            .map(|instance| instance.id.as_str())
+                            == Some(instance_id.as_str())
+                        {
+                            self.refresh_installed();
+                        }
+                        let kind = if report.stale.is_empty() && report.skipped == 0 {
+                            StatusKind::Success
+                        } else {
+                            StatusKind::Warning
+                        };
+                        self.set_status(kind, report.summary());
+                    }
+                    Err(error) => self.set_status(
+                        StatusKind::Error,
+                        format!("Content could not follow the version change: {error}"),
+                    ),
+                }
+            }
             GuiEvent::EnvironmentRepaired(Ok(report)) => {
                 self.repairing_mods = false;
                 self.refresh_installed();
@@ -7184,6 +7223,7 @@ impl KaelisApp {
             || self.installing_instance.is_some()
             || self.installing_runtime.is_some()
             || self.installing_loader.is_some()
+            || self.switching_instance.is_some()
             || self.repairing_mods
             || self.portable_busy
     }
@@ -8527,7 +8567,8 @@ impl KaelisApp {
             let icons = &self.instance_icons;
             let installing = self.installing_instance.is_some()
                 || self.installing_runtime.is_some()
-                || self.installing_loader.is_some();
+                || self.installing_loader.is_some()
+                || self.switching_instance.is_some();
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for (index, instance) in self
                     .instances

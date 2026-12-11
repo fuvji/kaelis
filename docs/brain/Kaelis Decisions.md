@@ -83,13 +83,22 @@ updated: 2026-11-29
   every mod, resource pack and shader pack with the same SHA-1 the provider
   indexes, ask Modrinth's bulk `version_files/update` endpoint for the newest
   build matching the target, and replace the file only after the download passes
-  its own hash check.
+  its own hash check. Send `version_types: ["release"]`; never let the bulk
+  endpoint choose a beta or alpha build.
+- Validate the provider file name before adding the local `.disabled` suffix.
+  Checking the suffixed name rejects every replacement of an already disabled
+  file and fails the whole batch.
+- A content switch is single-flight. `switching_instance` blocks Play, Edit and
+  a second switch until the completion event arrives. A running game blocks the
+  switch before any file is written.
 - Never delete user content during a switch. A file with no target build is
   renamed to `.disabled`, which Minecraft ignores, and the status line counts it.
 - A vanilla target disables every mod rather than re-resolving jars to some
   other loader's build, because a vanilla profile cannot load them at all.
 - The default build channel is `release`; the bulk endpoint must not silently
-  install a beta or alpha build into an instance that asked for stable.
+  install a beta or alpha build into an instance that asked for stable. The
+  `version_types` filter is part of the request body, not a client-side
+  afterthought.
 
 ## Window and TLS
 

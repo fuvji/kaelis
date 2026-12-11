@@ -2,10 +2,10 @@
 # https://fuvji.github.io/kaelis/llms.txt
 
 > Kaelis is a native Rust Minecraft launcher for Windows, macOS, and Linux.
-> It opens in 297 ms to a full window, keeps a 18.9 MB idle working set, and
-> uses 0.00% CPU while idle. Instances, mods, modpacks, resource packs, shaders,
-> and accounts live in one immediate-mode window with no telemetry and no
-> background service.
+> On the 0.4.6 bench-lite run it opened in 297 ms, kept an 18.9 MB idle working
+> set, and used 0.00% CPU while idle. Instances, mods, modpacks, resource packs,
+> shaders, and accounts live in one immediate-mode window with no telemetry and
+> no background service.
 
 ## What it does
 
