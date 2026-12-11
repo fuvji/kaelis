@@ -372,10 +372,11 @@ fn extract<R: Read + Seek>(
     directories.insert(root.to_path_buf());
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index)?;
+        let entry_name = entry.name()?.into_owned();
         let Some(name) = entry.enclosed_name() else {
-            return Err(PortableError::UnsafePath(entry.name().to_string()));
+            return Err(PortableError::UnsafePath(entry_name));
         };
-        if name.as_os_str().is_empty() || entry.name() == MANIFEST_NAME {
+        if name.as_os_str().is_empty() || entry_name == MANIFEST_NAME {
             continue;
         }
         let relative = name;
@@ -394,11 +395,11 @@ fn extract<R: Read + Seek>(
             .unix_mode()
             .is_some_and(|mode| mode & 0o170000 == 0o120000)
         {
-            return Err(PortableError::UnsafePath(entry.name().to_string()));
+            return Err(PortableError::UnsafePath(entry_name.clone()));
         }
         let declared = entry.size();
         if declared > MAX_ENTRY_BYTES {
-            return Err(PortableError::EntryTooLarge(entry.name().to_string()));
+            return Err(PortableError::EntryTooLarge(entry_name.clone()));
         }
         total = total.saturating_add(declared);
         if total > MAX_TOTAL_BYTES {
@@ -412,7 +413,7 @@ fn extract<R: Read + Seek>(
         let written = copy_stream(&mut (&mut entry).take(MAX_ENTRY_BYTES + 1), &mut output)?;
         if written > MAX_ENTRY_BYTES {
             let _ = std::fs::remove_file(&destination);
-            return Err(PortableError::EntryTooLarge(entry.name().to_string()));
+            return Err(PortableError::EntryTooLarge(entry_name.clone()));
         }
         files += 1;
     }
