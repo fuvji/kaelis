@@ -2572,7 +2572,7 @@ dependencies = [
 
 [[package]]
 name = "kaelis-api"
-version = "0.4.14"
+version = "0.4.15"
 dependencies = [
  "futures",
  "kaelis-core",
@@ -2594,10 +2594,9 @@ dependencies = [
 
 [[package]]
 name = "kaelis-core"
-version = "0.4.14"
+version = "0.4.15"
 dependencies = [
  "directories",
- "libc",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2607,7 +2606,7 @@ dependencies = [
 
 [[package]]
 name = "kaelis-gui"
-version = "0.4.14"
+version = "0.4.15"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -2631,7 +2630,7 @@ dependencies = [
 
 [[package]]
 name = "kaelis-launcher"
-version = "0.4.14"
+version = "0.4.15"
 dependencies = [
  "eframe",
  "embed-resource",

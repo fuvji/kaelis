@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.13-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.15-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -165,6 +165,32 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.15
+
+- **Content paints without the wait.** The browser now shows each catalogue as
+  soon as it answers instead of holding the faster answer behind the slower one.
+  A provider that does not answer within six seconds is reported while the
+  other catalogue stays usable, and a finished instance scan is remembered so a
+  return to Content shows its counts and installed list at once.
+- **Snapshots are off by default.** The version list opens on stable releases.
+  The snapshot, alpha and beta switches remain in Settings and the instance
+  editor for anyone who wants development builds.
+- **The Minecraft version is a real picker.** The instance editor lists the
+  versions the Mojang manifest supplies, and saving a new version re-resolves
+  every installed mod, resource pack and shader pack for it. Play installs the
+  new game files, Java runtime and loader that are still missing.
+- **The acrylic request is gone.** The shell paints every pixel opaque, so the
+  Windows 11 backdrop could not show through; the request only asked the
+  compositor for a material. Removing it leaves the fastest solid path.
+  Rounded corners, the dark theme and every colour stay the same.
+- **Leaner build graph.** The unused `libc` dependency is gone, and every crate
+  inherits one Rust version and licence file instead of repeating them.
+
+Measured with `tools/bench.ps1` on one Windows x64 host, five runs: 62 ms
+`--version`, 396 ms to an empty window, 514 ms with a 200-jar instance, 91.0–91.8
+MB private, and 0.00 % idle CPU. The 0.4.14 comparison was 62 / 422 / 539 ms.
+The difference is within run-to-run noise and is not claimed as a speedup.
 
 ## What's new in 0.4.14
 

@@ -2,8 +2,9 @@
 name = "kaelis-gui"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
 description = "Kaelis desktop interface: content studio, instances, and accounts"
-homepage = "https://github.com/fuvji/kaelis"
 repository = "https://github.com/fuvji/kaelis"
 
 [dependencies]

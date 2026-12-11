@@ -150,8 +150,9 @@ pub struct LauncherSettings {
     #[serde(default)]
     pub window_size: [f32; 2],
     /// Version-list filters, remembered so the list reopens the way it was
-    /// left instead of resetting to releases-only on every start.
-    #[serde(default = "default_true")]
+    /// left. Snapshot builds are off by default: a launcher opens on a stable
+    /// release unless the user asks for development builds.
+    #[serde(default)]
     pub show_snapshots: bool,
     #[serde(default)]
     pub show_alpha: bool,
@@ -191,7 +192,7 @@ impl Default for LauncherSettings {
             ui_scale: 0.0,
             launch_at_startup: false,
             window_size: [0.0, 0.0],
-            show_snapshots: true,
+            show_snapshots: false,
             show_alpha: false,
             show_beta: false,
             install_dependencies: true,
@@ -494,11 +495,12 @@ mod tests {
         assert_eq!(decoded.window_size, [1280.0, 720.0]);
         assert!(!decoded.show_snapshots);
         assert!(decoded.show_alpha);
-        // A file written before these keys existed opens with the same
-        // defaults it always had, not with a feature switched off.
+        // A file written before these keys existed opens with the current
+        // defaults: stable releases only, required dependencies on, both
+        // providers on, and search as typed on.
         let legacy: LauncherSettings = serde_json::from_str("{}").expect("legacy settings");
         assert_eq!(legacy.window_size, [0.0, 0.0]);
-        assert!(legacy.show_snapshots);
+        assert!(!legacy.show_snapshots);
         assert!(legacy.install_dependencies);
         assert!(legacy.search_as_typed);
     }

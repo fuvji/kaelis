@@ -60,9 +60,27 @@ Native shape tokens live in `crates/kaelis-gui/src/lib.rs`:
 - `CORNER_SM = 11`, `CORNER_MD = 14`, `CORNER_LG = 17`, `CORNER_XL = 18`.
 - `CONTROL_RADIUS = 12`, `CONTROL_HEIGHT = 26`.
 - No hard 90° panel corners; separators are flat surfaces and hairlines.
-- `GLASS` is 90 % opaque black (alpha 230) and `GLASS_LIGHT` alpha 232, so the
-  DWM backdrop shows through. `platform.rs` asks for the acrylic system backdrop
-  and the immersive dark mode; the UI never paints an opaque sheet over them.
+- `GLASS` is 90 % opaque black (alpha 230) and `GLASS_LIGHT` alpha 232; the
+  alpha blends against the painted backdrop, not the desktop. The window surface
+  stays opaque, so `platform.rs` sets only the immersive dark mode and no DWM
+  material. The 0.4.14 acrylic request could not show through and was removed
+  in 0.4.15.
+
+## Content browser
+
+- Modrinth and CurseForge search in separate tasks. The first answer replaces
+  the list and paints at once; a later answer merges through
+  `ModSearchResults::absorb`, which keeps Modrinth first and collapses the same
+  project from both catalogues.
+- A provider that misses six seconds is reported as unavailable. The other
+  catalogue stays usable; the bound only ends a spinner, it does not delay a
+  successful answer.
+- A completed instance scan and its content library are cached per instance for
+  the session. Selecting that instance again paints the counts and installed
+  list immediately while a fresh scan runs on the blocking pool.
+- The instance editor's Minecraft field is a combo box over the Mojang manifest.
+  Saving a new version or loader runs the content migration; Play repairs missing
+  game files, Java and loader first.
 
 ## Content switch
 

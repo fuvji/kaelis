@@ -250,6 +250,27 @@ pub struct ModSearchResults {
     pub total: u32,
 }
 
+impl ModSearchResults {
+    /// Merge one provider's page into this set.
+    ///
+    /// The content browser asks each catalogue separately so the first answer
+    /// can paint without waiting for the slower one. Both pages may name the
+    /// same project, so the result is deduplicated after every merge.
+    pub fn absorb(&mut self, other: Self) {
+        self.total = self.total.saturating_add(other.total);
+        self.items.extend(other.items);
+        self.failures.extend(other.failures);
+        // Modrinth keeps its place as the primary catalogue even when
+        // CurseForge was the faster answer, and the duplicate collapse sees
+        // that order.
+        self.items.sort_by_key(|item| match item.provider {
+            ModProvider::Modrinth => 0_u8,
+            ModProvider::CurseForge => 1_u8,
+        });
+        self.items = dedupe_cross_provider(std::mem::take(&mut self.items));
+    }
+}
+
 /// Live progress for a user-requested install. The GUI uses this to keep the
 /// row label and activity line current instead of waiting for the whole graph.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1691,8 +1712,8 @@ mod tests {
 
     use super::{
         ContentKind, InstallReport, ModPlatformClient, ModProvider, ModSearchItem,
-        dedupe_cross_provider, manual_filename, parse_project_link, pick_resolution, safe_filename,
-        version_matches,
+        ModSearchResults, dedupe_cross_provider, manual_filename, parse_project_link,
+        pick_resolution, safe_filename, version_matches,
     };
 
     fn item(slug: &str, title: &str, downloads: u64) -> ModSearchItem {
@@ -1706,6 +1727,30 @@ mod tests {
             icon_url: None,
             ..ModSearchItem::default()
         }
+    }
+
+    #[test]
+    fn absorbing_a_page_keeps_modrinth_first_and_collapses_duplicates() {
+        let curseforge = ModSearchItem {
+            provider: ModProvider::CurseForge,
+            ..item("sodium", "Sodium", 10)
+        };
+        let mut first = ModSearchResults {
+            items: vec![curseforge],
+            total: 10,
+            ..ModSearchResults::default()
+        };
+        let second = ModSearchResults {
+            items: vec![item("sodium", "Sodium", 20), item("jei", "JEI", 5)],
+            total: 7,
+            ..ModSearchResults::default()
+        };
+        first.absorb(second);
+        assert_eq!(first.total, 17);
+        assert_eq!(first.items.len(), 2);
+        assert_eq!(first.items[0].provider, ModProvider::Modrinth);
+        assert_eq!(first.items[0].slug, "sodium");
+        assert_eq!(first.items[1].slug, "jei");
     }
 
     #[test]

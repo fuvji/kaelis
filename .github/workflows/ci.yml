@@ -108,6 +108,20 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # One version everywhere. A release that forgets the page or the notes is
+      # caught on the push that changes them, not after the tag is published.
+      - name: Check one version everywhere
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test -n "$version"
+          grep -q "\"softwareVersion\": \"$version\"" site/index.html
+          grep -q "v$version<" site/index.html
+          grep -q "badge/version-$version-" README.md
+          grep -q "^## What's new in $version$" README.md
+          grep -q "^## $version$" CHANGELOG.md
+          echo "version $version is consistent"
+
       # Every relative href/src on the page must resolve inside site/: a 404 on
       # the download or checksum link is a release bug, not a cosmetic one.
       - name: Check local links resolve

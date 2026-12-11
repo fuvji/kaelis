@@ -108,8 +108,10 @@ cargo fmt --all -- --check
 ```
 
 CI runs `cargo test --workspace` and Clippy with warnings denied on Windows,
-macOS, and Linux. The Windows host these notes were last checked on has no Rust
-toolchain installed at all, so CI is the compile evidence there.
+macOS, and Linux. The current Windows host has a local MSVC toolchain, so the
+same checks run before a push; CI stays the independent gate and the only
+source of the published binaries. Release builds pin Rust 1.89.0 because
+`winit` 0.29's `objc2` and `uuid` 1.29 do not build on every newer stable.
 
 The release path also generates `dist/KAELIS-LINKS.txt`, publishes the same
 bytes as [`site/downloads/KAELIS-LINKS.txt`](site/downloads/KAELIS-LINKS.txt),

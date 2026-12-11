@@ -18,8 +18,8 @@ use kaelis_api::auth::{
 };
 use kaelis_api::launch::{LaunchIdentity, run_instance};
 use kaelis_api::mods::{
-    ContentKind, InstallEvent, InstallReport, ModPlatformClient, ModProvider, ModSearchItem,
-    ModSearchResults,
+    BackendFailure, ContentKind, InstallEvent, InstallReport, ModPlatformClient, ModProvider,
+    ModSearchItem, ModSearchResults,
 };
 use kaelis_api::portable;
 use kaelis_api::release::LauncherRelease;
@@ -102,6 +102,10 @@ const ARTWORK_EDGE: u32 = 256;
 /// that the first result does not feel like a wait; an explicit Enter still
 /// searches on the spot.
 const MOD_SEARCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(200);
+/// A provider that has not answered by now is reported as unavailable. The
+/// other provider's page is already on screen, so this only ends the spinner;
+/// it is a failure bound, not a delay on the successful path.
+const MOD_SEARCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(6);
 /// Results requested per provider per page. Paging, not truncation, is what
 /// keeps the catalogue browsable.
 const MOD_SEARCH_LIMIT: u32 = 30;
@@ -473,6 +477,13 @@ fn install_state_key(instance_id: &str, item_key: &str) -> String {
     format!("{instance_id}\u{1f}{item_key}")
 }
 
+fn provider_bit(provider: ModProvider) -> u8 {
+    match provider {
+        ModProvider::Modrinth => 1,
+        ModProvider::CurseForge => 2,
+    }
+}
+
 /// Per-search presentation strings, built once instead of on every frame.
 #[derive(Clone)]
 struct ModRow {
@@ -489,7 +500,7 @@ struct ModRow {
     relevance: u8,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct InstalledScan {
     files: Vec<InstalledFile>,
     summary: String,
@@ -501,6 +512,7 @@ pub(crate) struct InstalledScan {
     detected_loader: Option<&'static str>,
 }
 
+#[derive(Clone)]
 struct InstalledFile {
     name: String,
     path: PathBuf,
@@ -567,6 +579,7 @@ impl InstalledScan {
 
 /// One installed resource pack or shader pack. The mod list keeps its richer
 /// metadata scan in [`InstalledScan`], and modpacks are instances of their own.
+#[derive(Clone)]
 struct ContentEntry {
     name: String,
     path: PathBuf,
@@ -578,7 +591,7 @@ struct ContentEntry {
 
 /// Cached non-mod content inventory for the selected instance. Scanning happens
 /// on selection, install completion, or an explicit rescan, never per frame.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct ContentLibrary {
     resource_packs: Vec<ContentEntry>,
     shaders: Vec<ContentEntry>,
@@ -797,6 +810,15 @@ pub(crate) enum GuiEvent {
         query: String,
         results: ModSearchResults,
     },
+    /// One provider finished before the other. The browser paints this page
+    /// immediately instead of holding the faster catalogue behind the slower
+    /// one.
+    ModSearchPartial {
+        generation: u64,
+        query: String,
+        provider: ModProvider,
+        results: ModSearchResults,
+    },
     ModInstallProgress(String),
     ModInstalled(Result<InstallReport, String>),
     ManualInstalled(Result<InstallReport, String>),
@@ -985,6 +1007,14 @@ pub struct KaelisApp {
     mod_results_query: String,
     mod_rows: Vec<ModRow>,
     mod_search_generation: u64,
+    /// Providers still answering this search, as a bit mask. The first answer
+    /// paints immediately; the spinner clears only when every bit is gone.
+    mod_search_pending: u8,
+    /// Providers that already answered this generation, so a duplicate event
+    /// cannot merge the same page twice.
+    mod_search_received: u8,
+    /// The first partial answer replaces the old list; later answers merge.
+    mod_stream_reset: bool,
     /// Pages requested from the providers so far; the next page starts at
     /// `mod_pages * MOD_SEARCH_LIMIT`.
     mod_pages: u32,
@@ -1002,6 +1032,9 @@ pub struct KaelisApp {
     /// Bumped for every scan request so a scan that finishes after the user
     /// selected another instance cannot overwrite the newer result.
     installed_scan_generation: u64,
+    /// Last completed scan per instance. Returning to an instance shows its
+    /// content and counts at once while a fresh scan runs in the background.
+    scan_cache: HashMap<String, (InstalledScan, ContentLibrary)>,
     /// Kept so a background scan can wake the window when it finishes; the
     /// context is cheap to clone and does not borrow the frame.
     egui_context: egui::Context,
@@ -1449,6 +1482,9 @@ impl KaelisApp {
             mod_results_query: String::new(),
             mod_rows: Vec::new(),
             mod_search_generation: 0,
+            mod_search_pending: 0,
+            mod_search_received: 0,
+            mod_stream_reset: false,
             mod_pages: 0,
             mod_has_more: false,
             mod_pending_signature: String::new(),
@@ -1461,6 +1497,7 @@ impl KaelisApp {
             mod_show_curseforge: launcher_settings.search_curseforge,
             installed: None,
             installed_scan_generation: 0,
+            scan_cache: HashMap::new(),
             egui_context: creation.egui_ctx.clone(),
             installed_filter: String::new(),
             installed_missing_only: false,
@@ -2860,6 +2897,80 @@ impl KaelisApp {
         )
     }
 
+    /// Rebuild every presentation value for the current result set. A partial
+    /// provider answer and a completed page both pass through here, so the two
+    /// paths cannot drift apart.
+    fn apply_mod_search_view(&mut self, context: &egui::Context, page_received: u32) {
+        self.mod_rows = build_mod_rows(&self.mod_results.items, &self.mod_results_query);
+        let loaded = self.mod_results.items.len() as u32;
+        self.mod_has_more = self.mod_search_pending == 0
+            && page_received > 0
+            && if self.mod_results.total > 0 {
+                loaded < self.mod_results.total
+            } else {
+                page_received >= MOD_SEARCH_LIMIT
+            };
+        let installed_count = self
+            .mod_results
+            .items
+            .iter()
+            .zip(&self.mod_rows)
+            .filter(|(item, row)| {
+                if item.kind == ContentKind::Mod {
+                    self.installed.as_ref().is_some_and(|scan| {
+                        scan.match_file(&item.slug, &row.match_tokens).is_some()
+                    })
+                } else {
+                    self.content_library
+                        .match_entry(item.kind, &item.slug, &row.match_tokens)
+                        .is_some()
+                }
+            })
+            .count();
+        let total = self.mod_results.items.len();
+        let kind_label = self.content_kind.label().to_ascii_lowercase();
+        let (kind, text) = if self.mod_search_pending != 0 {
+            (
+                StatusKind::Busy,
+                format!("{total} matches so far · loading the rest…"),
+            )
+        } else if total == 0 && self.mod_results.failures.is_empty() {
+            (
+                StatusKind::Info,
+                if self.mod_results_query.is_empty() {
+                    format!("No {kind_label} are available for this version.")
+                } else {
+                    format!("No {kind_label} matched \"{}\".", self.mod_results_query)
+                },
+            )
+        } else {
+            (
+                StatusKind::Success,
+                format!("{total} matches · {installed_count} already installed in this instance"),
+            )
+        };
+        // A background search must never overwrite an install or repair
+        // activity line: that is the one status the user is waiting on.
+        if self.installing_job.is_none() && !self.repairing_mods {
+            self.set_status(kind, text);
+        }
+        let generation = self.mod_icon_generation;
+        let requests: Vec<(String, String)> = self
+            .mod_results
+            .items
+            .iter()
+            .zip(&self.mod_rows)
+            .filter_map(|(item, row)| {
+                item.icon_url
+                    .as_ref()
+                    .map(|url| (row.key.clone(), url.clone()))
+            })
+            .collect();
+        for (key, url) in requests {
+            self.request_mod_icon(context, generation, key, url);
+        }
+    }
+
     fn start_mod_search(&mut self, context: egui::Context) {
         self.start_mod_search_page(context, false);
     }
@@ -2908,14 +3019,26 @@ impl KaelisApp {
         let platforms = self.platforms.clone();
         let include_modrinth = self.mod_show_modrinth;
         let include_curseforge = self.mod_show_curseforge;
-        let sender = self.sender.clone();
-        let repaint = context;
-        if kind == ContentKind::Modpack && !include_modrinth {
+        let mut providers = Vec::with_capacity(2);
+        if include_modrinth && kind.modrinth_type().is_some() {
+            providers.push(ModProvider::Modrinth);
+        }
+        if include_curseforge && kind.supports_curseforge() {
+            providers.push(ModProvider::CurseForge);
+        }
+        if providers.is_empty() {
+            self.search_busy = false;
             self.set_status(
                 StatusKind::Warning,
-                "Modpacks are installed from Modrinth; enable it to browse.",
+                if kind == ContentKind::Modpack {
+                    "Modpacks are installed from Modrinth; enable it to browse."
+                } else {
+                    "Enable Modrinth, CurseForge, or both before searching."
+                },
             );
+            return;
         }
+        let sender = self.sender.clone();
         self.set_status(
             StatusKind::Busy,
             if append {
@@ -2942,27 +3065,81 @@ impl KaelisApp {
                 )
             },
         );
-        self.runtime.spawn(async move {
-            let results = platforms
-                .search_scoped_kind(
-                    &query,
-                    &game_version,
-                    &loader,
-                    kaelis_api::mods::SearchOptions::channel(kind, MOD_SEARCH_LIMIT)
-                        .page(offset)
-                        .providers(include_modrinth, include_curseforge),
+        if append {
+            let repaint = context;
+            self.runtime.spawn(async move {
+                let results = platforms
+                    .search_scoped_kind(
+                        &query,
+                        &game_version,
+                        &loader,
+                        kaelis_api::mods::SearchOptions::channel(kind, MOD_SEARCH_LIMIT)
+                            .page(offset),
+                    )
+                    .await;
+                send_event(
+                    &sender,
+                    &repaint,
+                    GuiEvent::ModSearch {
+                        generation,
+                        query,
+                        results,
+                    },
+                );
+            });
+            return;
+        }
+        // Ask each catalogue on its own. The faster answer paints at once
+        // instead of waiting for the slower one, which is the difference
+        // between a snappy Content tab and a blank pane on a slow mirror.
+        // A new search starts a new accumulation: without these resets the
+        // received mask from the previous page would reject every new answer.
+        self.mod_search_received = 0;
+        self.mod_stream_reset = false;
+        self.mod_search_pending = 0;
+        self.mod_search_pending = providers
+            .iter()
+            .fold(0_u8, |bits, provider| bits | provider_bit(*provider));
+        for provider in providers {
+            let platforms = platforms.clone();
+            let sender = sender.clone();
+            let repaint = context.clone();
+            let query = query.clone();
+            let game_version = game_version.clone();
+            let loader = loader.clone();
+            self.runtime.spawn(async move {
+                let results = tokio::time::timeout(
+                    MOD_SEARCH_BUDGET,
+                    platforms.search_scoped_kind(
+                        &query,
+                        &game_version,
+                        &loader,
+                        kaelis_api::mods::SearchOptions::channel(kind, MOD_SEARCH_LIMIT).providers(
+                            provider == ModProvider::Modrinth,
+                            provider == ModProvider::CurseForge,
+                        ),
+                    ),
                 )
-                .await;
-            send_event(
-                &sender,
-                &repaint,
-                GuiEvent::ModSearch {
-                    generation,
-                    query,
-                    results,
-                },
-            );
-        });
+                .await
+                .unwrap_or_else(|_| ModSearchResults {
+                    failures: vec![BackendFailure {
+                        provider,
+                        message: "request timed out; the other catalogue still works".to_owned(),
+                    }],
+                    ..ModSearchResults::default()
+                });
+                send_event(
+                    &sender,
+                    &repaint,
+                    GuiEvent::ModSearchPartial {
+                        generation,
+                        query,
+                        provider,
+                        results,
+                    },
+                );
+            });
+        }
     }
 
     /// Queue an install instead of rejecting it while another one runs. Rows
@@ -3514,7 +3691,10 @@ impl KaelisApp {
             if epoch.load(Ordering::Relaxed) != generation {
                 return;
             }
-            send_event(
+            // Sixty icons can finish within a second. Waking one frame per
+            // icon made a page of results repaint dozens of times; a short
+            // coalescing window puts a burst into one frame instead.
+            send_event_soon(
                 &sender,
                 &repaint,
                 GuiEvent::ModIcon {
@@ -5306,9 +5486,7 @@ impl KaelisApp {
                 if generation != self.mod_search_generation {
                     return;
                 }
-                self.search_busy = false;
-                let received = results.items.len() as u32;
-                let total = results.total;
+                let page_received = results.items.len() as u32;
                 if results.offset == 0 {
                     self.mod_results = results;
                     self.mod_results_query = query;
@@ -5318,7 +5496,7 @@ impl KaelisApp {
                     // A "load more" page appends. Deduplicate across page
                     // boundaries because provider ranking can shift between
                     // requests while the user browses.
-                    self.mod_results.total = self.mod_results.total.max(total);
+                    self.mod_results.total = self.mod_results.total.max(results.total);
                     for item in results.items {
                         let duplicate = self.mod_results.items.iter().any(|existing| {
                             existing.provider == item.provider && existing.id == item.id
@@ -5338,72 +5516,39 @@ impl KaelisApp {
                         }
                     }
                 }
-                let loaded = self.mod_results.items.len() as u32;
-                self.mod_has_more = received > 0
-                    && if total > 0 {
-                        loaded < total
-                    } else {
-                        received >= MOD_SEARCH_LIMIT
-                    };
-                // Build the keys, project links, and download labels once per
-                // search, so scrolling does not re-format them every frame.
-                self.mod_rows = build_mod_rows(&self.mod_results.items, &self.mod_results_query);
-                let installed_count = self
-                    .mod_results
-                    .items
-                    .iter()
-                    .zip(&self.mod_rows)
-                    .filter(|(item, row)| {
-                        if item.kind == ContentKind::Mod {
-                            self.installed.as_ref().is_some_and(|scan| {
-                                scan.match_file(&item.slug, &row.match_tokens).is_some()
-                            })
-                        } else {
-                            self.content_library
-                                .match_entry(item.kind, &item.slug, &row.match_tokens)
-                                .is_some()
-                        }
-                    })
-                    .count();
-                let total = self.mod_results.items.len();
-                let kind_label = self.content_kind.label().to_ascii_lowercase();
-                let (kind, text) = if total == 0 && self.mod_results.failures.is_empty() {
-                    (
-                        StatusKind::Info,
-                        if self.mod_results_query.is_empty() {
-                            format!("No {kind_label} are available for this version.")
-                        } else {
-                            format!("No {kind_label} matched \"{}\".", self.mod_results_query)
-                        },
-                    )
+                self.search_busy = self.mod_search_pending != 0;
+                self.apply_mod_search_view(context, page_received);
+            }
+            GuiEvent::ModSearchPartial {
+                generation,
+                query,
+                provider,
+                results,
+            } => {
+                if generation != self.mod_search_generation {
+                    return;
+                }
+                let bit = provider_bit(provider);
+                if self.mod_search_received & bit != 0 {
+                    return;
+                }
+                self.mod_search_received |= bit;
+                self.mod_search_pending &= !bit;
+                self.search_busy = self.mod_search_pending != 0;
+                let page_received = results.items.len() as u32;
+                if self.mod_stream_reset {
+                    self.mod_results.absorb(results);
                 } else {
-                    (
-                        StatusKind::Success,
-                        format!(
-                            "{total} matches · {installed_count} already installed in this instance"
-                        ),
-                    )
-                };
-                // A background search must never overwrite an install or repair
-                // activity line: that is the one status the user is waiting on.
-                if self.installing_job.is_none() && !self.repairing_mods {
-                    self.set_status(kind, text);
+                    // The first catalogue to answer replaces the previous
+                    // list; the second one merges into it. Nothing waits for
+                    // both before the pane becomes usable.
+                    self.mod_results = results;
+                    self.mod_results_query = query;
+                    self.mod_icons.clear();
+                    self.preview_key = None;
+                    self.mod_stream_reset = true;
                 }
-                let generation = self.mod_icon_generation;
-                let requests: Vec<(String, String)> = self
-                    .mod_results
-                    .items
-                    .iter()
-                    .zip(&self.mod_rows)
-                    .filter_map(|(item, row)| {
-                        item.icon_url
-                            .as_ref()
-                            .map(|url| (row.key.clone(), url.clone()))
-                    })
-                    .collect();
-                for (key, url) in requests {
-                    self.request_mod_icon(context, generation, key, url);
-                }
+                self.apply_mod_search_view(context, page_received);
             }
             GuiEvent::ModIcon {
                 generation,
@@ -5464,6 +5609,10 @@ impl KaelisApp {
                     return;
                 }
                 self.detected_loader = scan.detected_loader.map(str::to_owned);
+                if self.scan_cache.len() >= 12 && !self.scan_cache.contains_key(&id) {
+                    self.scan_cache.clear();
+                }
+                self.scan_cache.insert(id, (scan.clone(), library.clone()));
                 self.installed = Some(scan);
                 self.content_library = library;
             }
@@ -6539,10 +6688,22 @@ impl KaelisApp {
             self.detected_loader = None;
             return;
         };
-        self.installed = None;
-        self.content_library = ContentLibrary::default();
-        self.detected_loader = None;
         let id = instance.id.clone();
+        // A finished scan is reused while the worker re-reads the folders. The
+        // Content tab therefore paints immediately on a return visit instead
+        // of blanking the counts and the installed pane behind a spinner.
+        match self.scan_cache.get(&id).cloned() {
+            Some((scan, library)) => {
+                self.detected_loader = scan.detected_loader.map(str::to_owned);
+                self.installed = Some(scan);
+                self.content_library = library;
+            }
+            None => {
+                self.installed = None;
+                self.content_library = ContentLibrary::default();
+                self.detected_loader = None;
+            }
+        }
         let sender = self.sender.clone();
         let repaint = self.egui_context.clone();
         self.runtime.spawn_blocking(move || {
@@ -7594,14 +7755,50 @@ impl KaelisApp {
                                 );
                             });
                             editor_row(ui, "Minecraft", |ui| {
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut edit.mc_version)
-                                        .desired_width(110.0),
-                                );
+                                if self.versions.is_empty() {
+                                    // The manifest may still be loading; typing a
+                                    // valid id stays possible, but a loaded list is
+                                    // the normal path.
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.mc_version)
+                                            .desired_width(128.0),
+                                    );
+                                } else {
+                                    egui::ComboBox::from_id_source(
+                                        "kaelis-instance-version",
+                                    )
+                                    .selected_text(&edit.mc_version)
+                                    .width(128.0)
+                                    .show_ui(ui, |ui| {
+                                        for version in self.versions.iter().filter(|version| {
+                                            match version.kind.as_str() {
+                                                "release" => true,
+                                                "snapshot" => self.show_snapshots,
+                                                "old_beta" => self.show_beta,
+                                                "old_alpha" => self.show_alpha,
+                                                _ => false,
+                                            }
+                                        }) {
+                                            if ui
+                                                .selectable_label(
+                                                    edit.mc_version.as_str()
+                                                        == version.id.as_str(),
+                                                    &version.id,
+                                                )
+                                                .clicked()
+                                            {
+                                                edit.mc_version = version.id.clone();
+                                            }
+                                        }
+                                    });
+                                }
                                 ui.label(
-                                    egui::RichText::new("Erase and re-install to change")
+                                    egui::RichText::new("Content re-matches on save")
                                         .size(9.5)
                                         .color(MUTED),
+                                )
+                                .on_hover_text(
+                                    "Every mod, resource pack and shader pack is re-resolved for the new version. A file with no compatible build is disabled instead of crashing the first launch.",
                                 );
                             });
                             editor_row(ui, "Loader", |ui| {
@@ -7982,7 +8179,7 @@ impl KaelisApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             egui::RichText::new(
-                                "Version or loader changes need Install / Repair",
+                                "Version or loader changes re-match content; Play installs missing files",
                             )
                             .size(9.5)
                             .color(MUTED),
@@ -12062,6 +12259,18 @@ fn collect_dropped_dir(
 fn send_event(sender: &mpsc::UnboundedSender<GuiEvent>, context: &egui::Context, event: GuiEvent) {
     if sender.send(event).is_ok() {
         context.request_repaint();
+    }
+}
+
+/// Send an event that may arrive in a burst (icons), waking one frame for the
+/// group instead of one frame per item.
+fn send_event_soon(
+    sender: &mpsc::UnboundedSender<GuiEvent>,
+    context: &egui::Context,
+    event: GuiEvent,
+) {
+    if sender.send(event).is_ok() {
+        context.request_repaint_after(std::time::Duration::from_millis(80));
     }
 }
 

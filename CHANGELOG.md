@@ -2,6 +2,31 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.15
+
+- **Content paints from the first answer.** Modrinth and CurseForge are asked in
+  parallel, but each page now reaches the Content tab as soon as its provider
+  replies. The slower catalogue no longer holds the faster one behind a blank
+  pane; it merges when it arrives. A provider that misses a six-second budget
+  is reported as unavailable while the other stays usable.
+- **Return visits are instant.** A completed instance scan is kept in memory.
+  Selecting that instance again shows its content counts and installed list at
+  once while a fresh scan runs on the worker; the pane never blanks first.
+- **Snapshots are off by default.** New and existing settings that never chose a
+  version filter open on stable releases. The snapshot, alpha and beta switches
+  remain available.
+- **The instance version is a dropdown.** The editor lists the Mojang manifest
+  instead of asking for a typed id. Saving a new version still re-resolves every
+  mod, resource pack and shader pack, and Play repairs the missing game files,
+  Java runtime and loader.
+- **Removed the no-op acrylic request.** 0.4.14 asked DWM for a blurred
+  backdrop behind an opaque surface, so it could not show and only added a
+  compositor request. The solid path, rounded corners, dark theme and palette
+  remain. No visual feature is lost.
+- **Build graph cleanup.** The unused `libc` dependency is removed, crate
+  manifests inherit `rust-version` and `license-file`, and the redundant
+  `homepage` fields are gone. No runtime behaviour depends on them.
+
 ## 0.4.14
 
 - **Changing the Minecraft version carries the content with it.** Saving a new

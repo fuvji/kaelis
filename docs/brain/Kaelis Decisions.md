@@ -16,10 +16,10 @@ updated: 2026-11-29
 
 ## Version line
 
-- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.13 is the current release.
+- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.15 is the current release.
 - 0.5.0 and 0.6.0 tags/releases remain published as history; do not delete them.
-- 0.4.13 is released; the next bump is **0.4.14** only when launcher code
-  changes. A web-only or brain-only pass does not invent a version.
+- A version bump needs launcher code. A web-only or brain-only pass does not
+  invent one.
 - 0.4.10 removed UI chrome and dead source captures, but the Windows EXE grew
   one 4 KiB page. Treat that as a cleanup release, not a size or speed win.
 - 0.4.11 is a real size win: the Windows EXE is 17,088,000 B, 66,048 B below
@@ -32,9 +32,14 @@ updated: 2026-11-29
   fallback. It is a correctness release; the interleaved benchmark disproved
   the claimed 0.4.11/0.4.12 slowdown rather than inventing a speedup.
 - 0.4.14 is a feature release: an instance can move to another Minecraft version
-  or loader in place, and its content follows. It also adds the DWM acrylic
-  request and one notch of radius. The Windows EXE grew 43,520 B; record the
-  growth, do not call it a size or speed win.
+  or loader in place, and its content follows. It also added the DWM acrylic
+  request and one notch of radius. The request sat behind an opaque surface, so
+  it could not show; 0.4.15 removed it instead of keeping a dead visual path.
+  The Windows EXE grew 43,520 B; record the growth, do not call it a size win.
+- 0.4.15 is a latency and cleanup release: provider answers stream into the
+  Content tab, the failure bound is six seconds, and a completed scan is cached
+  per instance. Snapshots default to off and the editor version is a combo box.
+  Do not describe these as benchmark wins until `tools/bench.ps1` says so.
 
 ## Performance claims
 
@@ -95,12 +100,13 @@ updated: 2026-11-29
   restore event.
 - Build one TLS stack, rustls. Do not re-enable reqwest defaults or native-tls;
   keep HTTP/2, charset handling and macOS system-proxy support.
-- The shell asks DWM for `DWMWA_SYSTEMBACKDROP_TYPE` = 3 (the acrylic
-  material) and the immersive dark mode, then keeps the frame borderless. Both
-  attributes are best-effort: a rejection leaves the previous frame, so the
-  window still draws on older Windows builds.
-- Panel fill stays translucent (90 %) on purpose. Raising it back to an opaque
-  colour hides the material and returns the flat look.
+- The shell is opaque and paints every pixel. It asks DWM only for the
+  immersive dark mode, then keeps the frame borderless. No system backdrop is
+  requested: the opaque surface hid it, so the request was pure compositor work.
+- Panel fill stays at alpha 230 on purpose; the alpha blends against the painted
+  backdrop and gives the cards their tone. It does not reveal the desktop.
+- Do not add a transparent window for a material. A full-surface alpha blend is
+  the opposite of the fast path.
 
 ## Packaging
 
