@@ -45,13 +45,13 @@ copy it into Obsidian with
   for it.
 - Product page: https://fuvji.github.io/kaelis/ (live at v0.4.14 until the
   0.4.15 push and release deploy).
-- Local release build: 16,631,296 B before the final switch fixes; re-measured
-  after the final build. The GitHub asset uses Rust 1.89.0 and is recorded
-  separately.
-- `tools/bench.ps1`, five runs, 2026-12-11, local build: 62 ms CLI, 396 ms empty
-  window, 514 ms with 200 jars, 91.0/91.8 MB private, 0.00 % idle. 0.4.14 was
-  62 / 422 / 539 ms and 91.1/91.8 MB. The 26/25 ms difference is inside host
-  noise; no speedup is claimed.
+- Local release build after the final switch fixes: 16,638,464 B. The GitHub
+  asset uses Rust 1.89.0 and is recorded separately.
+- `tools/bench.ps1`, five runs, 2026-12-11, final local build: 60 ms CLI (p95
+  65 ms), 159 ms warm empty window, 158 ms with 200 jars, 90.5/91.1 MB private,
+  0.00 % idle. The first empty run was 419 ms cold, then 155–168 ms. 0.4.14 was
+  62 / 422 / 539 ms and 91.1/91.8 MB. The cold run matches the control; no
+  speedup is claimed.
 - Historical `bench-lite` memory: **18.9 MB**, down from 86.6 MB on 0.3.7.
   The site labels those 297 ms / 18.9 MB figures as the 0.4.6 bench-lite run.
 - Repo: https://github.com/fuvji/kaelis

@@ -24,10 +24,11 @@ the instance editor's Minecraft field is a combo box over the Mojang manifest.
 The 0.4.14 acrylic request was removed: the opaque shell hid it, so it was only
 compositor work. No speed claim is made until `tools/bench.ps1` reports one.
 
-1. **Benchmark 0.4.15.** Done on 2026-12-11 with five runs: 62 ms CLI, 396 ms
-   empty, 514 ms with 200 jars, 91.0/91.8 MB private, 0.00 % idle. The 0.4.14
-   control was 62/422/539 ms and 91.1/91.8 MB. Keep the `tools/bench.ps1` rows
-   separate from the older `bench-lite` and interleaved startup datasets.
+1. **Benchmark 0.4.15.** Done on 2026-12-11 with five runs: 60 ms CLI, 159 ms
+   warm empty (419 ms cold), 158 ms with 200 jars, 90.5/91.1 MB private, 0.00 %
+   idle. The 0.4.14 control was 62/422/539 ms and 91.1/91.8 MB. Keep the
+   `tools/bench.ps1` rows separate from the older `bench-lite` and interleaved
+   startup datasets, and do not claim a speedup: the cold run matches 0.4.14.
 2. **Second-search check.** The streaming path now resets its received mask on
    every new search. Confirm in the running app that a second query replaces
    the first page and that a late answer from the first query cannot merge.
@@ -44,8 +45,9 @@ compositor work. No speed claim is made until `tools/bench.ps1` reports one.
    toolchain, and record the elapsed time and the runtime it installed.
 6. **First-frame work.** Verify the older-build sweep and the settings read stay
    off the paint path; instrument rather than guess.
-7. **Next binary reduction.** The unused `libc` direct dependency is gone. Find
-   the next real reduction and record exact bytes against the 0.4.15 assets.
+7. **Next binary reduction.** `libc` is Unix-only now, so the Windows graph no
+   longer links it. Find the next real reduction and record exact bytes against
+   the 0.4.15 assets.
 
 Acceptance: a change with a repeatable improvement beyond host noise, or an
 honest "no change" and no version bump for performance alone.

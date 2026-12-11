@@ -16,3 +16,8 @@ directories = "6"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
+
+# The advisory-lock and process checks in instance_guard, single_instance and
+# running are Unix-only. Keeping libc here leaves the Windows graph without it.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

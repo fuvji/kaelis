@@ -2597,6 +2597,7 @@ name = "kaelis-core"
 version = "0.4.15"
 dependencies = [
  "directories",
+ "libc",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

@@ -55,13 +55,14 @@ datasets in one chart.
 | 0.4.10 | 62 ms | 549 ms | 424 ms | 90.6 / 91.8 MB | 0.16 / 0.31% |
 | 0.4.11 | 67 ms | 733 ms | 705 ms | 90.6 / 91.0 MB | 0.00 / 0.00% |
 | 0.4.14 | 62 ms | 422 ms | 539 ms | 91.1 / 91.8 MB | 0.00 / 0.00% |
-| 0.4.15 | 62 ms | 396 ms | 514 ms | 91.0 / 91.8 MB | 0.00 / 0.00% |
+| 0.4.15 | 60 ms | 159 ms (first 419) | 158 ms | 90.5 / 91.1 MB | 0.00 / 0.00% |
 
 0.4.14 and 0.4.15 were measured on 2026-12-11 with five runs each, same host
-and fixtures. 0.4.15's local release binary was 16,631,296 B; the GitHub release
-is built with Rust 1.89.0 and its asset size is recorded separately. Empty and
-200-mod startup moved by 26 and 25 ms; that is inside host noise, not a proven
-speedup. Private memory and idle CPU are flat. Do not put the 16.63 MB local
+and fixtures. 0.4.15's final local release binary was 16,638,464 B; the GitHub
+release is built with Rust 1.89.0 and its asset size is recorded separately. Its
+empty-window samples were 419, 169, 156, 159 and 157 ms: the first run is cold,
+the rest warm. The 0.4.14 median was 422 ms, so the cold run matches the control
+and no speedup is claimed. The 200-jar case stayed at 152–160 ms. Private memory and idle CPU are flat. Do not put the 16.63 MB local
 size beside the 1.89.0 release assets as if they were the same build.
 
 0.4.9 and 0.4.10 were flat within run-to-run noise. 0.4.11 did not improve

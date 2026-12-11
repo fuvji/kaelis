@@ -28,9 +28,10 @@ Every released change, newest first. The product page keeps only the latest.
   backdrop behind an opaque surface, so it could not show and only added a
   compositor request. The solid path, rounded corners, dark theme and palette
   remain. No visual feature is lost.
-- **Build graph cleanup.** The unused `libc` dependency is removed, crate
-  manifests inherit `rust-version` and `license-file`, and the redundant
-  `homepage` fields are gone. No runtime behaviour depends on them.
+- **Build graph cleanup.** `libc` is now a Unix-only dependency, so Windows no
+  longer links it; the Unix advisory-lock code still uses it. Crate manifests
+  inherit `rust-version` and `license-file`, and the redundant `homepage` fields
+  are gone.
 
 ## 0.4.14
 

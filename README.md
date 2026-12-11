@@ -188,13 +188,15 @@ the OS credential store; the access token stays in zeroising memory.
   Windows 11 backdrop could not show through; the request only asked the
   compositor for a material. Removing it leaves the fastest solid path.
   Rounded corners, the dark theme and every colour stay the same.
-- **Leaner build graph.** The unused `libc` dependency is gone, and every crate
-  inherits one Rust version and licence file instead of repeating them.
+- **Leaner build graph.** `libc` is a Unix-only dependency now, so the Windows
+  build no longer links it. Every crate inherits one Rust version and licence
+  file instead of repeating them.
 
-Measured with `tools/bench.ps1` on one Windows x64 host, five runs: 62 ms
-`--version`, 396 ms to an empty window, 514 ms with a 200-jar instance, 91.0–91.8
-MB private, and 0.00 % idle CPU. The 0.4.14 comparison was 62 / 422 / 539 ms.
-The difference is within run-to-run noise and is not claimed as a speedup.
+Measured with `tools/bench.ps1` on one Windows x64 host, five runs on the final
+0.4.15 binary: 60 ms `--version` (p95 65 ms), 159 ms warm empty window, 158 ms
+with a 200-jar instance, 90.5–91.1 MB private, and 0.00 % idle CPU. The first
+empty run was 419 ms cold, then 155–168 ms. The 0.4.14 comparison was
+62 / 422 / 539 ms. The cold run matches that control, so no speedup is claimed.
 
 ## What's new in 0.4.14
 
