@@ -448,6 +448,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Action, String> {
     let mut show_alpha = false;
     let mut show_beta = false;
     let mut show_snapshots = false;
+    let mut hide_snapshots = false;
     let mut offline_name = None;
     let mut instance_id = None;
     let mut repair_instance_id = None;
@@ -476,7 +477,10 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Action, String> {
             "--show-alpha" => show_alpha = true,
             "--show-beta" => show_beta = true,
             "--show-snapshots" => show_snapshots = true,
-            "--hide-snapshots" => show_snapshots = false,
+            "--hide-snapshots" => {
+                show_snapshots = false;
+                hide_snapshots = true;
+            }
             "--list-instances" => list_instances = true,
             "--json" => json = true,
             "--status" => status = true,
@@ -599,6 +603,11 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Action, String> {
     }
     if help {
         return Ok(Action::Help);
+    }
+    // Version filters only shape `--list-versions`; letting them ride along
+    // with another command would silently ignore what the user typed.
+    if !list_versions && (show_alpha || show_beta || show_snapshots || hide_snapshots) {
+        return Err("version filters require --list-versions".to_owned());
     }
     if json
         && !version
@@ -838,9 +847,6 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Action, String> {
     }
     if let Some(enabled) = startup {
         return Ok(Action::Startup { enabled, json });
-    }
-    if show_alpha || show_beta || show_snapshots {
-        return Err("version filters require --list-versions".to_owned());
     }
     Ok(Action::Gui {
         hidden: tray_only,
@@ -2078,6 +2084,10 @@ mod tests {
             })
         ));
         assert!(parse(&["--show-snapshots"]).is_err());
+        // A filter must not ride along with a report and be ignored.
+        assert!(parse(&["--status", "--show-snapshots"]).is_err());
+        assert!(parse(&["--status", "--hide-snapshots"]).is_err());
+        assert!(parse(&["--offline", "Builder", "--show-alpha"]).is_err());
     }
 
     #[test]

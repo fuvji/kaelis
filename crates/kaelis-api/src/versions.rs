@@ -49,7 +49,8 @@ pub async fn fetch_manifest(client: &reqwest::Client) -> Result<VersionManifest,
     Ok(manifest)
 }
 
-/// Filter helper: hide legacy alpha/beta unless the UI toggle is on.
+/// Filter helper: hide snapshots and legacy alpha/beta unless their toggle is
+/// on.
 pub fn filter_versions(
     manifest: &VersionManifest,
     show_alpha: bool,

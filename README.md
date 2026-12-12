@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.16-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.17-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -140,7 +140,7 @@ document on stdout, so scripts and agents can parse it without a GUI.
 | `kaelis --status [--json]` | Data root, instance and account counts, resolved Java |
 | `kaelis --clean [--json]` | Erase junk, share legacy files, prune the cache |
 | `kaelis --list-instances [--json]` | Every instance: id, name, version, loader, mods |
-| `kaelis --list-versions [--show-alpha] [--show-beta] [--hide-snapshots]` | Newest Mojang versions |
+| `kaelis --list-versions [--show-alpha] [--show-beta] [--show-snapshots]` | Newest Mojang versions, stable by default |
 | `kaelis --accounts [--json]` | Every saved identity and the active one |
 | `kaelis --use-account <name>` | Switch the identity the next launch uses |
 | `kaelis --offline <name> [--json]` | Offline profile and its skin head URL |
@@ -165,6 +165,23 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.17
+
+- **Switch cleanup keeps the new file.** When a replacement reuses the name of a
+  different old file in the same batch, the committed file stays. Stale entries
+  that share a committed name are not disabled.
+- **A failed commit rolls the batch back.** Files already replaced are restored
+  from backups that are kept until the whole batch commits; temporary downloads
+  that were not renamed are removed on error.
+- **Version filters need `--list-versions`.** The `--show-snapshots`,
+  `--hide-snapshots`, `--show-alpha` and `--show-beta` switches are rejected
+  with another command instead of ignored.
+- **Switch failure is tested.** One download in a two-file batch is forced to
+  fail; the test asserts that both old files stay and no temporary file remains.
+
+No new performance claim: the 0.4.15 five-run numbers remain the latest
+measured host result.
 
 ## What's new in 0.4.16
 

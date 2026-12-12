@@ -496,9 +496,33 @@ pub async fn apply(
     instance_root: &Path,
     report: &SwitchReport,
 ) -> Result<usize, SwitchError> {
+    apply_with(instance_root, report, |tasks| async move {
+        crate::downloader::download_all(client, tasks, APPLY_CONCURRENCY).await
+    })
+    .await
+}
+
+/// One verified file waiting for its final name, with the file it replaces.
+struct StagedFile {
+    temp: PathBuf,
+    target: PathBuf,
+    previous: PathBuf,
+}
+
+/// The body of [`apply`] with the download step supplied by the caller, so a
+/// test can force a failure without a network or a provider.
+async fn apply_with<D, F>(
+    instance_root: &Path,
+    report: &SwitchReport,
+    download: D,
+) -> Result<usize, SwitchError>
+where
+    D: FnOnce(Vec<crate::downloader::DownloadTask>) -> F,
+    F: std::future::Future<Output = Result<Vec<PathBuf>, crate::downloader::DownloadError>>,
+{
     let mut seen = HashSet::new();
     let mut tasks = Vec::new();
-    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut staged: Vec<StagedFile> = Vec::new();
     for mv in &report.moves {
         let name = staged_name(mv)?;
         let dir = mv.kind.install_dir(instance_root);
@@ -516,34 +540,71 @@ pub async fn apply(
             crate::downloader::DownloadTask::new(&mv.url, temp.clone(), &mv.sha1)
                 .with_size(mv.size),
         );
-        staged.push((temp, target));
+        staged.push(StagedFile {
+            temp,
+            target,
+            previous: dir.join(&mv.from_file),
+        });
     }
     if !tasks.is_empty() {
-        if let Err(error) = crate::downloader::download_all(client, tasks, APPLY_CONCURRENCY).await
-        {
-            for (temp, _) in &staged {
-                let _ = std::fs::remove_file(temp);
+        if let Err(error) = download(tasks).await {
+            for file in &staged {
+                let _ = std::fs::remove_file(&file.temp);
             }
             return Err(error.into());
         }
     }
     // Every file in the batch is verified before one final name changes, so a
     // failed download cannot leave half of a new mod set beside the old one.
-    for (sequence, (temp, target)) in staged.iter().enumerate() {
-        commit_staged(temp, target, sequence)?;
+    let mut committed: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
+    for (sequence, file) in staged.iter().enumerate() {
+        match commit_staged(&file.temp, &file.target, sequence) {
+            Ok(backup) => committed.push((file.target.clone(), backup)),
+            Err(error) => {
+                // A rename can still fail after a download passed its hash (a
+                // scanner or a lock). Put the old set back before returning, so
+                // one file never has two builds in the folder.
+                rollback_commits(&committed);
+                // Files not committed yet still have a temporary copy; remove it
+                // so a failed rename cannot leave staging files in mods.
+                for pending in &staged[sequence..] {
+                    let _ = std::fs::remove_file(&pending.temp);
+                }
+                return Err(error);
+            }
+        }
     }
-    for mv in &report.moves {
-        let previous = mv.kind.install_dir(instance_root).join(&mv.from_file);
-        let name = staged_name(mv)?;
-        let target = mv.kind.install_dir(instance_root).join(&name);
-        if previous != target && previous.is_file() {
-            std::fs::remove_file(&previous)?;
+    // The whole batch is at its final names; the old copies are no longer
+    // needed. Keeping them until here is what lets a later failure roll back.
+    for (_, backup) in &committed {
+        if let Some(backup) = backup {
+            let _ = std::fs::remove_file(backup);
+        }
+    }
+    // A new file can carry the name of a different old file in the same batch.
+    // Commit every file first, then remove only names that no committed file
+    // now uses.
+    let committed_targets = committed
+        .iter()
+        .map(|(target, _)| target.clone())
+        .collect::<HashSet<_>>();
+    let mut first_error = None;
+    for file in &staged {
+        if file.previous != file.target
+            && !committed_targets.contains(&file.previous)
+            && file.previous.is_file()
+            && let Err(error) = std::fs::remove_file(&file.previous)
+            && first_error.is_none()
+        {
+            first_error = Some(error);
         }
     }
     for stale in &report.stale {
         let dir = stale.kind.install_dir(instance_root);
         let path = dir.join(&stale.file);
-        if path.is_file() {
+        // A replacement in this batch may use the stale file's name; disabling
+        // it would switch off the file that was just installed.
+        if path.is_file() && !committed_targets.contains(&path) {
             // Disabling keeps the file for the user to reinstate by hand; a
             // version the file does not support is the one thing that must not
             // load.
@@ -553,16 +614,25 @@ pub async fn apply(
             }
         }
     }
+    if let Some(error) = first_error {
+        return Err(error.into());
+    }
     Ok(staged.len())
 }
 
-/// Put a verified temporary file at its final name, keeping a backup until the
-/// rename succeeds. A second file with the same target name is skipped by the
-/// caller, so the backup name only needs the batch sequence.
-fn commit_staged(temp: &Path, target: &Path, sequence: usize) -> Result<(), SwitchError> {
+/// Put a verified temporary file at its final name, keeping the old file as a
+/// backup. Returns the backup path when a file was replaced; the caller removes
+/// it after the whole batch commits, or restores it if a later rename fails. A
+/// second file with the same target name is skipped, so the batch sequence is
+/// enough to name the backup.
+fn commit_staged(
+    temp: &Path,
+    target: &Path,
+    sequence: usize,
+) -> Result<Option<PathBuf>, SwitchError> {
     if !target.exists() {
         std::fs::rename(temp, target)?;
-        return Ok(());
+        return Ok(None);
     }
     let name = target
         .file_name()
@@ -575,13 +645,21 @@ fn commit_staged(temp: &Path, target: &Path, sequence: usize) -> Result<(), Swit
     let _ = std::fs::remove_file(&backup);
     std::fs::rename(target, &backup)?;
     match std::fs::rename(temp, target) {
-        Ok(()) => {
-            let _ = std::fs::remove_file(&backup);
-            Ok(())
-        }
+        Ok(()) => Ok(Some(backup)),
         Err(error) => {
             let _ = std::fs::rename(&backup, target);
             Err(error.into())
+        }
+    }
+}
+
+/// Undo files already committed when a later rename fails. Best effort: a file
+/// that cannot be removed or restored is left with its backup, never deleted.
+fn rollback_commits(committed: &[(PathBuf, Option<PathBuf>)]) {
+    for (target, backup) in committed.iter().rev() {
+        let _ = std::fs::remove_file(target);
+        if let Some(backup) = backup {
+            let _ = std::fs::rename(backup, target);
         }
     }
 }
@@ -759,7 +837,7 @@ mod tests {
     }
 
     #[test]
-    fn a_verified_batch_replaces_the_old_file_and_cleans_its_backup() {
+    fn a_verified_commit_returns_the_old_file_as_a_backup() {
         let unique = super::APPLY_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
             "kaelis-switch-commit-{}-{unique}",
@@ -771,16 +849,150 @@ mod tests {
         std::fs::write(&temp, b"new").unwrap();
         std::fs::write(&target, b"old").unwrap();
 
-        commit_staged(&temp, &target, 0).unwrap();
+        let backup = commit_staged(&temp, &target, 0).unwrap().unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"old");
         assert!(!temp.exists());
-        let leftovers = std::fs::read_dir(&dir)
+        std::fs::remove_file(&backup).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn content_move(from: &str, to: &str) -> ContentMove {
+        ContentMove {
+            kind: ContentKind::Mod,
+            project_id: "p".to_owned(),
+            title: "P".to_owned(),
+            from_file: from.to_owned(),
+            to_file: to.to_owned(),
+            url: "https://cdn.example/file.jar".to_owned(),
+            sha1: String::new(),
+            size: 0,
+            disabled: false,
+            channel: "release".to_owned(),
+        }
+    }
+
+    fn test_root(tag: &str) -> PathBuf {
+        let unique = super::APPLY_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "kaelis-switch-{tag}-{}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(root.join("mods")).unwrap();
+        root
+    }
+
+    fn names(dir: &std::path::Path) -> Vec<String> {
+        let mut names = std::fs::read_dir(dir)
             .unwrap()
             .flatten()
-            .filter(|entry| entry.file_name().to_string_lossy().contains("kaelis-old"))
-            .count();
-        assert_eq!(leftovers, 0);
-        std::fs::remove_dir_all(&dir).unwrap();
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        names.sort();
+        names
+    }
+
+    #[tokio::test]
+    async fn a_failed_download_keeps_every_old_file_and_removes_staging() {
+        let root = test_root("failed");
+        let mods = root.join("mods");
+        std::fs::write(mods.join("old-a.jar"), b"old a").unwrap();
+        std::fs::write(mods.join("old-b.jar"), b"old b").unwrap();
+        let report = SwitchReport {
+            target_version: "1.21.1".to_owned(),
+            moves: vec![
+                content_move("old-a.jar", "new-a.jar"),
+                content_move("old-b.jar", "new-b.jar"),
+            ],
+            ..SwitchReport::default()
+        };
+
+        let error = super::apply_with(&root, &report, |tasks| async move {
+            assert_eq!(tasks.len(), 2);
+            // One file arrives; the other fails. Nothing may be committed.
+            std::fs::write(&tasks[0].dest, b"new a").unwrap();
+            Err(crate::downloader::DownloadError::InsecureUrl(
+                "forced failure".to_owned(),
+            ))
+        })
+        .await
+        .unwrap_err();
+
+        assert!(matches!(error, super::SwitchError::Download(_)), "{error}");
+        assert_eq!(std::fs::read(mods.join("old-a.jar")).unwrap(), b"old a");
+        assert_eq!(std::fs::read(mods.join("old-b.jar")).unwrap(), b"old b");
+        assert_eq!(names(&mods), ["old-a.jar", "old-b.jar"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_new_name_reusing_an_old_name_does_not_delete_the_new_file() {
+        let root = test_root("collision");
+        let mods = root.join("mods");
+        std::fs::write(mods.join("a.jar"), b"old a").unwrap();
+        std::fs::write(mods.join("b.jar"), b"old b").unwrap();
+        let report = SwitchReport {
+            target_version: "1.21.1".to_owned(),
+            moves: vec![
+                content_move("a.jar", "b.jar"),
+                content_move("b.jar", "c.jar"),
+            ],
+            ..SwitchReport::default()
+        };
+
+        let replaced = super::apply_with(&root, &report, |tasks| async move {
+            std::fs::write(&tasks[0].dest, b"new a").unwrap();
+            std::fs::write(&tasks[1].dest, b"new c").unwrap();
+            Ok(tasks.iter().map(|task| task.dest.clone()).collect())
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(replaced, 2);
+        assert!(!mods.join("a.jar").exists());
+        // b.jar is old B's name but new A's file: it must survive the cleanup.
+        assert_eq!(std::fs::read(mods.join("b.jar")).unwrap(), b"new a");
+        assert_eq!(std::fs::read(mods.join("c.jar")).unwrap(), b"new c");
+        assert_eq!(names(&mods), ["b.jar", "c.jar"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_failed_commit_restores_the_files_already_replaced() {
+        let root = test_root("rollback");
+        let mods = root.join("mods");
+        std::fs::write(mods.join("old-a.jar"), b"old a").unwrap();
+        std::fs::write(mods.join("keep-b.jar"), b"old b").unwrap();
+        let report = SwitchReport {
+            target_version: "1.21.1".to_owned(),
+            moves: vec![
+                content_move("old-a.jar", "new-a.jar"),
+                // A provider can publish a new build under the same file name.
+                content_move("keep-b.jar", "keep-b.jar"),
+            ],
+            ..SwitchReport::default()
+        };
+        // Occupy the second commit's backup name with a directory. Its rename
+        // fails after the first file was already committed, which forces the
+        // rollback path.
+        let blocker = mods.join(format!(".keep-b.jar.kaelis-old-{}-1", std::process::id()));
+        std::fs::create_dir(&blocker).unwrap();
+
+        let error = super::apply_with(&root, &report, |tasks| async move {
+            std::fs::write(&tasks[0].dest, b"new a").unwrap();
+            std::fs::write(&tasks[1].dest, b"new b").unwrap();
+            Ok(tasks.iter().map(|task| task.dest.clone()).collect())
+        })
+        .await
+        .unwrap_err();
+
+        assert!(matches!(error, super::SwitchError::Io(_)), "{error}");
+        assert!(!mods.join("new-a.jar").exists());
+        assert_eq!(std::fs::read(mods.join("old-a.jar")).unwrap(), b"old a");
+        assert_eq!(std::fs::read(mods.join("keep-b.jar")).unwrap(), b"old b");
+        std::fs::remove_dir_all(&blocker).unwrap();
+        assert_eq!(names(&mods), ["keep-b.jar", "old-a.jar"]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

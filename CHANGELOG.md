@@ -2,6 +2,24 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.17
+
+- **A new file is never deleted by cleanup.** If a replacement carries the name
+  of a different old file in the same batch (`a.jar` becomes `b.jar` while old
+  `b.jar` becomes `c.jar`), the committed `b.jar` now stays. Cleanup removes
+  only names that no committed file uses. A stale file that shares a committed
+  name is left alone instead of being disabled.
+- **A failed final rename rolls the batch back.** When a commit fails, files
+  already replaced are restored from the backups that are kept until the whole
+  batch commits. The temporary downloads that were not renamed yet are removed.
+- **Version filters are checked first.** Any of `--show-snapshots`,
+  `--hide-snapshots`, `--show-alpha` and `--show-beta` now fails unless
+  `--list-versions` is present. Before, a report command could silently ignore
+  the filter.
+- **The failure path is tested.** A two-file switch batch forces one download to
+  fail and asserts that both old files stay and no temporary file remains. A
+  second test covers the old-name collision.
+
 ## 0.4.16
 
 - **Snapshots are hidden in the CLI by default.** `--list-versions` lists stable
