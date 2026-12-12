@@ -2,6 +2,21 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.16
+
+- **Snapshots are hidden in the CLI by default.** `--list-versions` lists stable
+  releases unless `--show-snapshots` is passed, which matches the GUI default.
+  `--hide-snapshots` stays accepted for existing scripts.
+- **The switch changes its files as one batch.** Every replacement downloads and
+  hash-checks under a temporary name. Final names change only after the whole
+  batch passes, so one failed download cannot mix a new mod set with the old one.
+  An old `.disabled` file is removed when its replacement is committed.
+- **No unmeasured superlative.** The page and README now say "a fast, light
+  native launcher" instead of "fastest, lightest"; no competitor run exists.
+- **Modrinth bulk updates, CurseForge fallback.** The bulk switch uses Modrinth's
+  hash index. A CurseForge-only file with no Modrinth match is disabled instead
+  of being loaded against the target version.
+
 ## 0.4.15
 
 - **Content paints from the first answer.** Modrinth and CurseForge are asked in

@@ -4,7 +4,7 @@
 
 <h1 align="center">Kaelis</h1>
 
-<p align="center"><b>The fastest, lightest Minecraft launcher.</b><br>
+<p align="center"><b>A fast, light native Minecraft launcher.</b><br>
 Native Rust for Windows, macOS, and Linux.</p>
 
 <p align="center">
@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.15-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.16-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -23,7 +23,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 
 <p align="center">
   <a href="https://twitter.com/intent/tweet?text=Kaelis%20%E2%80%94%20a%20native%20Rust%20Minecraft%20launcher%20built%20for%20speed%20and%20a%20small%20footprint%2C%20with%200.00%25%20idle%20CPU.&hashtags=Kaelis,Minecraft,Rust&url=https%3A%2F%2Ffuvji.github.io%2Fkaelis%2F">Share <b>#Kaelis</b></a> ·
-  <a href="https://www.reddit.com/submit?url=https%3A%2F%2Ffuvji.github.io%2Fkaelis%2F&title=Kaelis%20%E2%80%94%20the%20fastest%2C%20lightest%20Minecraft%20launcher">Reddit</a> ·
+  <a href="https://www.reddit.com/submit?url=https%3A%2F%2Ffuvji.github.io%2Fkaelis%2F&title=Kaelis%20%E2%80%94%20a%20fast%2C%20light%20native%20Minecraft%20launcher">Reddit</a> ·
   <a href="https://github.com/fuvji/kaelis/stargazers">Star on GitHub</a>
 </p>
 
@@ -165,6 +165,23 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.16
+
+- **Snapshots stay hidden by default.** `--list-versions` now lists stable
+  releases unless `--show-snapshots` is passed, matching the GUI.
+- **One batch, one commit.** The version switch downloads every replacement to a
+  temporary name and verifies its hash. Final names change only after the whole
+  batch passes, so a failed download leaves the old set intact. An old
+  `.disabled` file is removed when its replacement is committed.
+- **No unmeasured superlative.** The page now says "a fast, light native
+  launcher" instead of "fastest, lightest"; no competitor benchmark exists.
+- **Modrinth bulk updates, CurseForge fallback.** The bulk switch uses Modrinth's
+  hash index. A CurseForge-only file with no Modrinth match is disabled rather
+  than loaded against the target version.
+
+No new performance claim: the 0.4.15 five-run numbers remain the latest
+measured host result.
 
 ## What's new in 0.4.15
 

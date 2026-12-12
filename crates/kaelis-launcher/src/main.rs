@@ -447,7 +447,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Action, String> {
     let mut list_versions = false;
     let mut show_alpha = false;
     let mut show_beta = false;
-    let mut show_snapshots = true;
+    let mut show_snapshots = false;
     let mut offline_name = None;
     let mut instance_id = None;
     let mut repair_instance_id = None;
@@ -475,6 +475,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Action, String> {
             "--list-versions" => list_versions = true,
             "--show-alpha" => show_alpha = true,
             "--show-beta" => show_beta = true,
+            "--show-snapshots" => show_snapshots = true,
             "--hide-snapshots" => show_snapshots = false,
             "--list-instances" => list_instances = true,
             "--json" => json = true,
@@ -838,7 +839,7 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Action, String> {
     if let Some(enabled) = startup {
         return Ok(Action::Startup { enabled, json });
     }
-    if show_alpha || show_beta || !show_snapshots {
+    if show_alpha || show_beta || show_snapshots {
         return Err("version filters require --list-versions".to_owned());
     }
     Ok(Action::Gui {
@@ -851,7 +852,7 @@ fn usage() -> &'static str {
     "Kaelis — Rust Minecraft Java launcher\n\
      Usage:\n\
        kaelis [--tray | --help | --version]\n\
-       kaelis --list-versions [--show-alpha] [--show-beta] [--hide-snapshots]\n\
+       kaelis --list-versions [--show-alpha] [--show-beta] [--show-snapshots]\n\
        kaelis --offline <username>\n\
        kaelis --play <instance-id> [--offline <username>]\n\
        kaelis --install-mod <instance-id> <modrinth:project|curseforge:id|slug>\n\
@@ -2058,6 +2059,25 @@ mod tests {
             parse(&["--list-versions", "--json"]),
             Ok(Action::ListVersions { json: true, .. })
         ));
+    }
+
+    #[test]
+    fn list_versions_hides_snapshots_until_asked() {
+        assert!(matches!(
+            parse(&["--list-versions"]),
+            Ok(Action::ListVersions {
+                show_snapshots: false,
+                ..
+            })
+        ));
+        assert!(matches!(
+            parse(&["--list-versions", "--show-snapshots"]),
+            Ok(Action::ListVersions {
+                show_snapshots: true,
+                ..
+            })
+        ));
+        assert!(parse(&["--show-snapshots"]).is_err());
     }
 
     #[test]

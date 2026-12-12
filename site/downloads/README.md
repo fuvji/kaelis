@@ -1,6 +1,6 @@
 # Kaelis — downloads
 
-The fastest, lightest Minecraft launcher. Native Rust for Windows, macOS, and
+A fast, light native Minecraft launcher. Native Rust for Windows, macOS, and
 Linux. Every artifact is the same launcher; pick the form that fits your OS.
 
 ## Windows 10 / 11 · x64

@@ -17,6 +17,7 @@ use kaelis_core::instance::Instance;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use thiserror::Error;
 
 /// Files beyond this are left alone and counted, so a folder someone filled by
@@ -25,6 +26,8 @@ const MAX_FILES: usize = 400;
 /// Parallel downloads while applying. Three keeps a small instance quick without
 /// saturating a home connection the game may share.
 const APPLY_CONCURRENCY: usize = 3;
+/// Unique names for the temporary files of one apply batch.
+static APPLY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Error)]
 pub enum SwitchError {
@@ -392,7 +395,13 @@ fn plan_channel(
             kind,
             project_id: version.project_id.clone(),
             title,
-            from_file: file.name.clone(),
+            // The real on-disk name: a disabled file keeps its suffix so
+            // apply can remove it after the replacement is committed.
+            from_file: file
+                .path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| file.name.clone()),
             to_file: best.filename.clone(),
             url: best.url.clone(),
             sha1: best.hashes.sha1.clone(),
@@ -489,19 +498,39 @@ pub async fn apply(
 ) -> Result<usize, SwitchError> {
     let mut seen = HashSet::new();
     let mut tasks = Vec::new();
+    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
     for mv in &report.moves {
         let name = staged_name(mv)?;
-        let target = mv.kind.install_dir(instance_root).join(&name);
+        let dir = mv.kind.install_dir(instance_root);
+        let target = dir.join(&name);
         if !seen.insert(target.clone()) {
             continue;
         }
-        std::fs::create_dir_all(mv.kind.install_dir(instance_root))?;
+        std::fs::create_dir_all(&dir)?;
+        let sequence = APPLY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let temp = dir.join(format!(
+            ".{name}.kaelis-{}-{sequence}.new",
+            std::process::id()
+        ));
         tasks.push(
-            crate::downloader::DownloadTask::new(&mv.url, target, &mv.sha1).with_size(mv.size),
+            crate::downloader::DownloadTask::new(&mv.url, temp.clone(), &mv.sha1)
+                .with_size(mv.size),
         );
+        staged.push((temp, target));
     }
     if !tasks.is_empty() {
-        crate::downloader::download_all(client, tasks, APPLY_CONCURRENCY).await?;
+        if let Err(error) = crate::downloader::download_all(client, tasks, APPLY_CONCURRENCY).await
+        {
+            for (temp, _) in &staged {
+                let _ = std::fs::remove_file(temp);
+            }
+            return Err(error.into());
+        }
+    }
+    // Every file in the batch is verified before one final name changes, so a
+    // failed download cannot leave half of a new mod set beside the old one.
+    for (sequence, (temp, target)) in staged.iter().enumerate() {
+        commit_staged(temp, target, sequence)?;
     }
     for mv in &report.moves {
         let previous = mv.kind.install_dir(instance_root).join(&mv.from_file);
@@ -524,13 +553,44 @@ pub async fn apply(
             }
         }
     }
-    Ok(report.moves.len())
+    Ok(staged.len())
+}
+
+/// Put a verified temporary file at its final name, keeping a backup until the
+/// rename succeeds. A second file with the same target name is skipped by the
+/// caller, so the backup name only needs the batch sequence.
+fn commit_staged(temp: &Path, target: &Path, sequence: usize) -> Result<(), SwitchError> {
+    if !target.exists() {
+        std::fs::rename(temp, target)?;
+        return Ok(());
+    }
+    let name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "content".to_owned());
+    let backup = target.with_file_name(format!(
+        ".{name}.kaelis-old-{}-{sequence}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&backup);
+    std::fs::rename(target, &backup)?;
+    match std::fs::rename(temp, target) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&backup);
+            Ok(())
+        }
+        Err(error) => {
+            let _ = std::fs::rename(&backup, target);
+            Err(error.into())
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        ContentMove, LocalFile, SwitchReport, plan_channel, safe_name, staged_name, update_body,
+        ContentMove, LocalFile, SwitchReport, commit_staged, plan_channel, safe_name, staged_name,
+        update_body,
     };
     use crate::modrinth::{FileHashes, ModVersion, ModVersionFile, ProjectInfo};
     use crate::mods::ContentKind;
@@ -560,8 +620,13 @@ mod tests {
     }
 
     fn local(name: &str, disabled: bool) -> LocalFile {
+        let on_disk = if disabled {
+            format!("{name}.disabled")
+        } else {
+            name.to_owned()
+        };
         LocalFile {
-            path: PathBuf::from(format!("/mods/{name}")),
+            path: PathBuf::from(format!("/mods/{on_disk}")),
             name: name.to_owned(),
             disabled,
         }
@@ -631,6 +696,7 @@ mod tests {
             &HashMap::new(),
         );
         assert!(moves[0].disabled);
+        assert_eq!(moves[0].from_file, "old.jar.disabled");
     }
 
     #[test]
@@ -690,6 +756,31 @@ mod tests {
             channel: "release".to_owned(),
         };
         assert_eq!(staged_name(&mv).unwrap(), "new.jar.disabled");
+    }
+
+    #[test]
+    fn a_verified_batch_replaces_the_old_file_and_cleans_its_backup() {
+        let unique = super::APPLY_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "kaelis-switch-commit-{}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let temp = dir.join("new.part");
+        let target = dir.join("sodium.jar");
+        std::fs::write(&temp, b"new").unwrap();
+        std::fs::write(&target, b"old").unwrap();
+
+        commit_staged(&temp, &target, 0).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert!(!temp.exists());
+        let leftovers = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains("kaelis-old"))
+            .count();
+        assert_eq!(leftovers, 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
