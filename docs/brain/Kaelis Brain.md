@@ -36,17 +36,18 @@ copy it into Obsidian with
 
 ## Current snapshot
 
-- Latest published release: **v0.4.14** (2026-11-29). **v0.4.15 is prepared**
-  in the workspace and awaits the protected push and tag.
+- Latest published release: **v0.4.15** (2026-12-11), tag `408f8d5` at
+  `4790123`. Release run `48900035515` succeeded; all seven assets passed their
+  checksums and the EXE reports 0.4.15.
 - Workspace: **0.4.15** — Content streams each catalogue as it answers, a
   completed scan is cached per instance, snapshots default off, the instance
   version is a combo box, and the no-op acrylic request is removed. The switch
   asks Modrinth for stable releases only and is single-flight; Play and Edit wait
   for it.
-- Product page: https://fuvji.github.io/kaelis/ (live at v0.4.14 until the
-  0.4.15 push and release deploy).
-- Local release build after the final switch fixes: 16,638,464 B. The GitHub
-  asset uses Rust 1.89.0 and is recorded separately.
+- Product page: https://fuvji.github.io/kaelis/ (0.4.15 copy on main; the
+  release-triggered Pages deploy refreshes the live page).
+- Local Windows build: 16,638,464 B (Rust 1.100). Published Rust 1.89 EXE:
+  17,182,208 B, 39,936 B larger than 0.4.14; no size reduction is claimed.
 - `tools/bench.ps1`, five runs, 2026-12-11, final local build: 60 ms CLI (p95
   65 ms), 159 ms warm empty window, 158 ms with 200 jars, 90.5/91.1 MB private,
   0.00 % idle. The first empty run was 419 ms cold, then 155–168 ms. 0.4.14 was

@@ -15,25 +15,31 @@ updated: 2026-12-11
 # Kaelis Current State
 
 > [!info] Snapshot
-> Latest published release **v0.4.14** (2026-11-29). **v0.4.15 is prepared** in
-> the workspace and waits for the protected GitHub push and tag. It streams
-> Content answers, caches a completed scan, defaults snapshots off, makes the
-> instance version a picker, removes the hidden acrylic request and makes the
-> content switch stable-only and single-flight.
+> Latest published release **v0.4.15** (2026-12-11). It streams Content answers,
+> caches a completed scan, defaults snapshots off, makes the instance version a
+> picker, removes the hidden acrylic request and makes the content switch
+> stable-only and single-flight.
 
 ## Repo
 
-- Branch `main` has two local 0.4.15 commits: `73bc885` (feature) and `ac731fb`
-  (switch hardening and benchmark labels). Neither is pushed yet.
-- `origin/main` is still `c006683`, the 0.4.14 site commit.
-- Latest tag: `v0.4.14` at `d901eca` (2026-11-29).
-- The 0.4.15 push is blocked on a GitHub browser verification. The shared
-  terminal is waiting at `git push origin main`; no tag exists yet.
+- `origin/main` is `4790123`: `73bc885` (feature), `ac731fb` (switch hardening
+  and benchmark labels) and `4790123` (Unix `libc` restore and final bench).
+- CI run `48897376714` passed formatting, lints and tests on Windows, macOS and
+  Linux. The first push (`ac731fb`) failed Unix clippy because `libc` is still
+  needed by the Unix-only lock code; `4790123` restores it as a Unix target
+  dependency.
+- Tag `v0.4.15` is `408f8d5` at `4790123` (2026-12-11). Release run
+  `48900035515` succeeded. Published assets: EXE 17,182,208 B `0d09b463…`,
+  setup 6,032,673 B `81945535…`, DMG 17,603,833 B `162e229e…`, macOS ZIP
+  15,489,128 B `6204b748…`, deb 8,447,664 B `d2bd78e7…`, AppImage 11,160,056 B
+  `952f6420…`, tar.gz 11,141,277 B `aba28754…`. All seven passed
+  `sha256sum -c`; the EXE reports `Kaelis 0.4.15`.
 - Local gates passed on 2026-12-11: `cargo fmt --all -- --check`,
   `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
   warnings`, and `cargo build --release -p kaelis-launcher`.
-- The final local Windows binary is 16,638,464 B. It is a Rust 1.100 build, not
-  the Rust 1.89 CI asset; record the published size after the tag.
+- The local Windows binary is 16,638,464 B (Rust 1.100); the published Rust
+  1.89 EXE is 17,182,208 B, 39,936 B larger than 0.4.14. The extra bytes are the
+  streaming and switch code; no size reduction is claimed for 0.4.15.
 - `cargo test --workspace` covers 9 switch tests, including the disabled-file
   staging, the `version_types: ["release"]` body and the skipped-file summary.
 
@@ -84,13 +90,10 @@ updated: 2026-12-11
 ## Site
 
 - Committed page: `softwareVersion` 0.4.15, footer v0.4.15, sitemap lastmod
-  2026-12-11. The published page is still v0.4.14 until the push deploys it.
-- The committed hash and size slots still carry the 0.4.14 assets. Replace them
-  with the v0.4.15 release values and update `site/downloads/SHA256SUMS.txt`
-  after the tag publishes.
-- Pages hydrates from `releases/latest`; the release event dispatches a fresh
-  deploy. A short window can show 0.4.15 text beside 0.4.14 digests; that is
-  hydration, not a stale committed sheet.
+  2026-12-11. The size and hash slots now carry the v0.4.15 assets, and
+  `site/downloads/SHA256SUMS.txt` is the published file.
+- Pages hydrates from `releases/latest`; the release event dispatched a deploy.
+  Confirm the live page after the deploy finishes.
 - Smart picker and direct rows still cover Windows EXE/setup, macOS DMG/ZIP and
   Linux `.deb`/AppImage/`tar.gz`. No Windows ZIP.
 - One inline document, no third-party request, no analytics. Seven 1080×700
@@ -106,8 +109,9 @@ updated: 2026-12-11
   tools run on this host. CI still pins Rust 1.89.0 for release builds.
 - Obsidian vault: `C:\Users\Admin\Documents\Obsidian Vault`, brain at
   `01-Projects/Kaelis/Brain`. Sync with the explicit `-VaultPath` argument.
-- The GitHub app is connected as `github_ortol-downby` (fuvji). Git itself has no
-  cached HTTPS credential; the browser verification is the remaining blocker.
+- The GitHub app is connected as `github_ortol-downby` (fuvji). Git has a
+  cached GitHub credential after the browser verification; keep it out of notes
+  and commits.
 
 ## Dependencies
 
@@ -139,9 +143,6 @@ updated: 2026-12-11
 
 ## Open
 
-- Complete the GitHub browser verification so the two local commits push.
-  Then wait for CI green, tag `v0.4.15`, publish, and verify assets, checksums
-  and Pages.
 - Run one real version switch on a test instance (not user data): 40 mods and a
   shader pack from 1.20.1 Fabric to 1.21.4 NeoForge; record replaced, current and
   disabled counts and a first launch. The unit tests cover the planning and
