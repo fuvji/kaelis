@@ -21,12 +21,13 @@ updated: 2026-12-12
 
 ## Repo
 
-- `origin/main` is `a02b1dd`: the 0.4.17 release fix, after `1214082` (0.4.16
-  snapshot and switch batch) and `098af37` (0.4.15 release assets and brain).
-- CI run `48935826588`: the Windows, macOS and Linux test jobs passed. The
-  "Site assets" job failed because the page still said 0.4.16 while
-  `Cargo.toml` said 0.4.17; the site update lands after the release. Release run
-  `48935826662` succeeded.
+- Release commit `a02b1dd` (0.4.17), after `1214082` (0.4.16 snapshot and
+  switch batch) and `098af37` (0.4.15 release assets and brain). The site,
+  checksum and brain record is `928e1e7`.
+- CI run `48938582808` passed the Windows, macOS and Linux test jobs and the
+  "Site assets" check. The first run (`48935826588`) had the platform jobs green
+  and the site check red because the page still said 0.4.16 during the release
+  build. Release run `48935826662` succeeded.
 - Tag `v0.4.17` is `a02b1dd` (2026-12-12). Published assets: EXE 17,188,864 B
   `e96f8b60…`, setup 6,034,482 B `516a9985…`, DMG 17,610,900 B `256ea0de…`,
   macOS ZIP 15,496,684 B `435ffc3d…`, deb 8,444,660 B `a45d57df…`, AppImage
