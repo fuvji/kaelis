@@ -36,18 +36,18 @@ copy it into Obsidian with
 
 ## Current snapshot
 
-- Latest published release: **v0.4.15** (2026-12-11), tag `408f8d5` at
-  `4790123`. Release run `48900035515` succeeded; all seven assets passed their
-  checksums and the EXE reports 0.4.15.
-- Workspace: **0.4.15** — Content streams each catalogue as it answers, a
-  completed scan is cached per instance, snapshots default off, the instance
-  version is a combo box, and the no-op acrylic request is removed. The switch
-  asks Modrinth for stable releases only and is single-flight; Play and Edit wait
-  for it.
-- Product page: https://fuvji.github.io/kaelis/ (0.4.15 copy on main; the
-  release-triggered Pages deploy refreshes the live page).
-- Local Windows build: 16,638,464 B (Rust 1.100). Published Rust 1.89 EXE:
-  17,182,208 B, 39,936 B larger than 0.4.14; no size reduction is claimed.
+- Latest published release: **v0.4.17** (2026-12-12), tag `a02b1dd` at
+  `a02b1dd`. Release run `48935826662` succeeded; all seven assets passed
+  `sha256sum -c` and the EXE reports 0.4.17.
+- Workspace: **0.4.17** — Content streams each catalogue as it answers, a
+  completed scan is cached per instance, snapshots are off in the CLI and GUI,
+  the instance version is a combo box, and the no-op acrylic request is removed.
+  The switch asks Modrinth for stable releases only, is single-flight, keeps
+  backups until the whole batch commits, and rolls back a failed commit.
+- Product page: https://fuvji.github.io/kaelis/ (0.4.17 copy on main; the
+  release-triggered Pages deploy refreshes the live page and hashes).
+- Local Windows build: 16,638,464 B (Rust 1.100, 0.4.15). Published Rust 1.89
+  EXE: 17,188,864 B, 4,608 B above 0.4.16; no size reduction is claimed.
 - `tools/bench.ps1`, five runs, 2026-12-11, final local build: 60 ms CLI (p95
   65 ms), 159 ms warm empty window, 158 ms with 200 jars, 90.5/91.1 MB private,
   0.00 % idle. The first empty run was 419 ms cold, then 155–168 ms. 0.4.14 was

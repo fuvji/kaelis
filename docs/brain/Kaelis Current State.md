@@ -3,45 +3,80 @@ type: reference
 summary: Current Kaelis release, repo, site, dependency and open-item snapshot.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-11
+last_touched: 2026-12-12
 title: Kaelis Current State
 tags:
   - kaelis
   - state
 status: active
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Kaelis Current State
 
 > [!info] Snapshot
-> Latest published release **v0.4.15** (2026-12-11). It streams Content answers,
-> caches a completed scan, defaults snapshots off, makes the instance version a
-> picker, removes the hidden acrylic request and makes the content switch
-> stable-only and single-flight.
+> Latest published release **v0.4.17** (2026-12-12). It makes a failed switch
+> commit roll back to the old set, keeps a new file whose name matches another
+> old file, and rejects unused version filters.
 
 ## Repo
 
-- `origin/main` is `4790123`: `73bc885` (feature), `ac731fb` (switch hardening
-  and benchmark labels) and `4790123` (Unix `libc` restore and final bench).
-- CI run `48897376714` passed formatting, lints and tests on Windows, macOS and
-  Linux. The first push (`ac731fb`) failed Unix clippy because `libc` is still
-  needed by the Unix-only lock code; `4790123` restores it as a Unix target
-  dependency.
-- Tag `v0.4.15` is `408f8d5` at `4790123` (2026-12-11). Release run
-  `48900035515` succeeded. Published assets: EXE 17,182,208 B `0d09b463…`,
-  setup 6,032,673 B `81945535…`, DMG 17,603,833 B `162e229e…`, macOS ZIP
-  15,489,128 B `6204b748…`, deb 8,447,664 B `d2bd78e7…`, AppImage 11,160,056 B
-  `952f6420…`, tar.gz 11,141,277 B `aba28754…`. All seven passed
-  `sha256sum -c`; the EXE reports `Kaelis 0.4.15`.
-- Local gates passed on 2026-12-11: `cargo fmt --all -- --check`,
-  `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
-  warnings`, and `cargo build --release -p kaelis-launcher`.
-- The local Windows binary is 16,638,464 B (Rust 1.100); the published Rust
-  1.89 EXE is 17,182,208 B, 39,936 B larger than 0.4.14. The extra bytes are the
-  streaming and switch code; no size reduction is claimed for 0.4.15.
-- `cargo test --workspace` covers 9 switch tests, including the disabled-file
-  staging, the `version_types: ["release"]` body and the skipped-file summary.
+- `origin/main` is `a02b1dd`: the 0.4.17 release fix, after `1214082` (0.4.16
+  snapshot and switch batch) and `098af37` (0.4.15 release assets and brain).
+- CI run `48935826588`: the Windows, macOS and Linux test jobs passed. The
+  "Site assets" job failed because the page still said 0.4.16 while
+  `Cargo.toml` said 0.4.17; the site update lands after the release. Release run
+  `48935826662` succeeded.
+- Tag `v0.4.17` is `a02b1dd` (2026-12-12). Published assets: EXE 17,188,864 B
+  `e96f8b60…`, setup 6,034,482 B `516a9985…`, DMG 17,610,900 B `256ea0de…`,
+  macOS ZIP 15,496,684 B `435ffc3d…`, deb 8,444,660 B `a45d57df…`, AppImage
+  11,147,768 B `2fe171be…`, tar.gz 11,145,628 B `f1e980b6…`. All seven passed
+  `sha256sum -c`; the EXE reports `Kaelis 0.4.17`.
+- 0.4.16 assets: EXE 17,184,256 B `b8649cf5…`, setup 6,032,809 B `f6db51ab…`,
+  DMG 17,606,085 B `c33d812e…`, macOS ZIP 15,491,126 B `282b3a96…`, deb
+  8,445,020 B `9e89e97a…`, AppImage 11,155,960 B `0a4f2e40…`, tar.gz 11,144,924 B
+  `50d46d03…`. All passed `sha256sum -c`.
+- Local gates on 2026-12-12: `cargo fmt --all -- --check`, 13 switch tests, 14
+  launcher tests, and clippy for `kaelis-api` and `kaelis-launcher` with
+  `-D warnings`. CI runs the full workspace on Windows, macOS and Linux.
+- The local Windows binary is 16,638,464 B (0.4.15, Rust 1.100). The published
+  Rust 1.89 EXE is 17,188,864 B, 4,608 B larger than 0.4.16 and 46,592 B above
+  0.4.14. No size reduction is claimed.
+- `cargo test --workspace` covers 13 switch tests: the disabled-file staging,
+  the `version_types: ["release"]` body, a forced failed download, the old-name
+  collision and a failed commit rollback.
+
+## 0.4.17
+
+- `apply` keeps every old file as a backup until the whole batch commits. If a
+  later rename fails, committed files are removed and their backups restored.
+- Cleanup builds the committed target set before it removes old names. A new
+  file named like a different old file (`a.jar` → `b.jar` while old `b.jar` →
+  `c.jar`) stays, and a stale entry with a committed name is not disabled.
+- A forced failed download test asserts both old files stay and no temporary
+  file remains. A second test covers the old-name collision; a third blocks a
+  backup name to force a failed commit and asserts the first replacement is
+  rolled back.
+- Any version filter (`--show-snapshots`, `--hide-snapshots`, `--show-alpha`,
+  `--show-beta`) requires `--list-versions`. `--status --show-snapshots` and
+  `--status --hide-snapshots` exit 2.
+
+## 0.4.16
+
+- `--list-versions` now defaults to stable releases. `--show-snapshots` opts in
+  and `--hide-snapshots` stays accepted. A live run of the local 0.4.16 release
+  binary returned 30 releases, 0 snapshots; with `--show-snapshots` it returned
+  2 releases and 28 snapshots.
+- The switch downloads every replacement to a `.kaelis-<pid>-<seq>.new` name and
+  verifies its hash. Final names change only after the whole batch passes; a
+  failed batch deletes its temporary files. `commit_staged` keeps the old file
+  as a backup until the rename succeeds.
+- `ContentMove.from_file` now carries the real on-disk name, so a disabled
+  `old.jar.disabled` is removed after `new.jar.disabled` is committed.
+- The page and README no longer say "fastest, lightest". No competitor run
+  exists, so the page makes no top-1 claim.
+- The bulk switch still uses Modrinth's hash index. A CurseForge-only file with
+  no Modrinth match is disabled rather than loaded against the new version.
 
 ## 0.4.15
 
@@ -89,8 +124,8 @@ updated: 2026-12-11
 
 ## Site
 
-- Committed page: `softwareVersion` 0.4.15, footer v0.4.15, sitemap lastmod
-  2026-12-11. The size and hash slots now carry the v0.4.15 assets, and
+- Committed page: `softwareVersion` 0.4.17, footer v0.4.17, sitemap lastmod
+  2026-12-12. The size and hash slots carry the v0.4.17 assets, and
   `site/downloads/SHA256SUMS.txt` is the published file.
 - Pages hydrates from `releases/latest`; the release event dispatched a deploy.
   Confirm the live page after the deploy finishes.
@@ -99,9 +134,8 @@ updated: 2026-12-11
 - One inline document, no third-party request, no analytics. Seven 1080×700
   views remain from 0.4.6; the Content and editor surfaces were re-captured from
   0.4.15 on 2026-12-11 and look correct.
-- The site still uses the “fastest, lightest” positioning. No competitor run
-  exists, so there is **no top-1 claim**; the page keeps measured local numbers
-  only.
+- The page says “a fast, light native launcher”. No competitor run exists, so
+  there is **no top-1 claim**; the page keeps measured local numbers only.
 
 ## Environment
 
@@ -127,7 +161,7 @@ updated: 2026-12-11
   `rust-version` and `license-file`; redundant `homepage` fields are gone.
 - Six Dependabot PRs remain open and unmerged (#1–#6): the actions group,
   `tray-icon` 0.26, `sha1` 0.11, `rfd` 0.16, `base64` 0.23.1 and `zip` 9.8.2.
-  0.4.15 ships without them.
+  0.4.17 ships without them.
 
 ## Loaders
 
@@ -149,6 +183,8 @@ updated: 2026-12-11
   staging rules, not a live Modrinth answer.
 - Confirm a second Content search replaces the first page in the running app.
   The reset is in code; no automated UI test drives two queries.
+- The switch commit rollback is unit-tested by blocking a backup name. A live
+  switch with a locked file was not run.
 - Windows 10's `SetWindowRgn` rounded region is compiled and CI-green but has not
   been confirmed on a Windows 10 desktop.
 - No competitor benchmark was run. Do not call Kaelis top-1 on any axis.

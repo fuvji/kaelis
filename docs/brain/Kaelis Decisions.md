@@ -16,7 +16,7 @@ updated: 2026-11-29
 
 ## Version line
 
-- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.15 is the current release.
+- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.17 is the current release.
 - 0.5.0 and 0.6.0 tags/releases remain published as history; do not delete them.
 - A version bump needs launcher code. A web-only or brain-only pass does not
   invent one.
