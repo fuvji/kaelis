@@ -24,7 +24,7 @@ jobs:
         # capacity-constrained, and macos-14 is being retired this month.
         os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Linux window libraries
         if: runner.os == 'Linux'
@@ -106,7 +106,7 @@ jobs:
     name: Site assets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # One version everywhere. A release that forgets the page or the notes is
       # caught on the push that changes them, not after the tag is published.
