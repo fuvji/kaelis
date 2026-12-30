@@ -34,10 +34,10 @@
   "screenshots": [
     {
       "src": "assets/scene-hero.jpg",
-      "sizes": "1392x752",
+      "sizes": "1200x675",
       "type": "image/jpeg",
       "form_factor": "wide",
-      "label": "Aurora valley"
+      "label": "Cherry grove"
     },
     {
       "src": "assets/app-overview.png",

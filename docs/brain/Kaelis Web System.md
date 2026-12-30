@@ -30,17 +30,18 @@ artifact row is a direct link when scripting is off.
   0.00 %, 0 telemetry — the 0.4.6 bench-lite run).
 - Showcase: the Overview capture in a rounded frame with a glow, then six
   chips (instances, mods, resource packs, shaders, modpacks, accounts).
-- Features: two split cards (launch, in-game) with `scene-adventurers.jpg` and
-  `scene-nether.jpg`, then ten compact feature cards.
+- Features: two split cards (launch, in-game) with `scene-castle.jpg` and
+  `scene-trial.jpg`, then ten compact feature cards.
 - Benchmarks: four stat cards, the benchmark lab, the data table and the note.
-- Gallery: six generated world scenes (16:9) in a three-column grid, then the
+- Gallery: six real Minecraft in-game screenshots (16:9, 1200×675, from
+  minecraft.net) in a three-column grid, credited below the grid, then the
   seven 1080×700 app captures in a four-column grid. All thirteen are lightbox
   triggers in DOM order.
 - Film (poster + lazy MP4), developer card (avatar `assets/fuvji.jpg`,
   `fuvji · epufk`, GitHub links, Discord card), downloads, automation, support,
   FAQ, footer.
-- No fixed background blobs, vault graph or grain layer. The scene images are
-  the colour.
+- No fixed background blobs, vault graph or grain layer. Real Minecraft
+  screenshots carry the colour; no generated scene art is used.
 
 ## Shape scale
 

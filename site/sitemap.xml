@@ -4,20 +4,32 @@
         xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://fuvji.github.io/kaelis/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://fuvji.github.io/kaelis/assets/scene-hero.jpg</image:loc>
-      <image:title>Kaelis — Aurora valley</image:title>
+      <image:title>Kaelis — Cherry grove</image:title>
     </image:image>
     <image:image>
       <image:loc>https://fuvji.github.io/kaelis/assets/scene-nether.jpg</image:loc>
-      <image:title>Kaelis — Nether cave</image:title>
+      <image:title>Kaelis — Nether portal</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://fuvji.github.io/kaelis/assets/scene-cherry.jpg</image:loc>
-      <image:title>Kaelis — Cherry grove</image:title>
+      <image:loc>https://fuvji.github.io/kaelis/assets/scene-castle.jpg</image:loc>
+      <image:title>Kaelis — Stone keep</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://fuvji.github.io/kaelis/assets/scene-trial.jpg</image:loc>
+      <image:title>Kaelis — Trial chamber</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://fuvji.github.io/kaelis/assets/scene-mineshaft.jpg</image:loc>
+      <image:title>Kaelis — Deep mineshaft</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://fuvji.github.io/kaelis/assets/scene-siege.jpg</image:loc>
+      <image:title>Kaelis — Night siege</image:title>
     </image:image>
     <image:image>
       <image:loc>https://fuvji.github.io/kaelis/assets/app-overview.png</image:loc>

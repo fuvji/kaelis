@@ -3,23 +3,23 @@ type: reference
 summary: Current Kaelis release, repo, site, dependency and open-item snapshot.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-29
+last_touched: 2026-12-30
 title: Kaelis Current State
 tags:
   - kaelis
   - state
 status: active
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Kaelis Current State
 
 > [!info] Snapshot
-> Current release **v0.4.18** (2026-12-29). Aurora crystal mark everywhere, a
+> Current release **v0.4.18** (2026-12-30). Aurora crystal mark everywhere, a
 > compact 960×600 default window (minimum 720×300), no brand plate above the
 > menu bar, no "Filter these results" bar, one settings read per start, a
 > 120 ms search debounce, shorter in-app copy, refreshed app captures and a new
-> Horizon-inspired single-page site with generated in-game scenes and a
+> Horizon-inspired single-page site with real Minecraft screenshots and a
 > fuvji · epufk developer card.
 
 ## Repo
@@ -55,11 +55,15 @@ updated: 2026-12-29
   captures never include a stray hover tooltip.
 - **Site.** Full rewrite of `site/index.html`: full-bleed `scene-hero.jpg`
   hero, showcase frame, two split feature cards, ten compact feature cards,
-  benchmark lab (unchanged data and JS), 6 generated scenes + 7 re-captured
-  1080×700 app views, film, developer card (`assets/fuvji.jpg`, "fuvji ·
-  epufk"), downloads/checksums with all `data-release` slots, automation,
-  support, FAQ, footer v0.4.18. `manifest.webmanifest`, `llms.txt` and
-  `sitemap.xml` updated.
+  benchmark lab (unchanged data and JS), 6 real in-game Minecraft screenshots
+  from minecraft.net (`scene-hero/castle/trial/nether/mineshaft/siege.jpg`,
+  credited under the gallery) + 7 re-captured 1080×700 app views, film,
+  developer card (`assets/fuvji.jpg`, "fuvji · epufk"), downloads/checksums
+  with all `data-release` slots, automation, support, FAQ, footer v0.4.18.
+  `manifest.webmanifest`, `llms.txt` and `sitemap.xml` updated.
+- **Film.** `tools/build-film.ps1` rebuilt `site/media/kaelis-intro.mp4`
+  (1920×1080, 60 fps, 25.9 s, 5.1 MB, AAC score kept from the old master),
+  new poster and the same caption timing.
 - **Local verification (2026-12-29/30).** Portable MinGW-w64 (gcc 16.2.0 UCRT)
   added to PATH on top of rustc 1.100.1 GNU:
   - `cargo fmt --all --check`: pass.
@@ -87,9 +91,28 @@ updated: 2026-12-29
   shape. Headless preview: desktop 1440×900 and mobile 390×844, no horizontal
   overflow, picker switches platform hrefs, lightbox opens with title/meta.
 
-### Release record (fill after tag)
+### Release record (released)
 
-- Tag `v0.4.18`, CI run, release run and asset digests: pending.
+- Tag `v0.4.18` (lightweight) on `aa65a83`, pushed 2026-12-30.
+- CI run `52646112234` (Site assets, Windows, Ubuntu, macOS-15-intel):
+  success. Earlier run `52645196962` failed the `question_mark` clippy lint and
+  was superseded by `aa65a83`.
+- Release run `52647927346` (Linux 00:49:51Z, Windows 00:51:22Z, macOS 01:17:18Z,
+  Publish 01:17:45Z): success. GitHub Release "Kaelis v0.4.18" published
+  2026-12-30T01:17:41Z. All seven artifacts matched the release SHA256SUMS on a
+  fresh download.
+- Assets: EXE 17,191,936 B `b54916fc…`, setup 6,040,582 B `29c5a8a8…`, DMG
+  17,636,694 B `3a22bee3…`, macOS ZIP 15,522,742 B `5e3829ad…`, deb 8,444,082 B
+  `b1ef61a7…`, AppImage 11,160,056 B `9ecd514a…`, tar.gz 11,146,045 B
+  `c0d42492…`.
+- `tools/hydrate-site.ps1` hydrated every page size/hash slot from the
+  downloaded release files; `site/downloads/SHA256SUMS.txt` matches the release
+  copy.
+- Local Windows install: installed `Kaelis.exe` matches the release hash; the
+  new `Kaelis-Setup.exe /S` replaced the old `Uninstall.exe` icon and registry
+  version, and `ie4uinit.exe -show` refreshed the shell icon cache.
+- Private mirror `fuvji/kaelis-backup` (private) re-mirrored after the release
+  record commit.
 
 ## Bench
 
@@ -109,8 +132,9 @@ updated: 2026-12-29
   blobs, vault graph or grain layer in 0.4.18.
 - Smart picker and direct rows cover Windows EXE/setup, macOS DMG/ZIP and Linux
   `.deb`/AppImage/`tar.gz`. No Windows ZIP.
-- The committed size/hash fallbacks now hold the v0.4.17 digests until the
-  Pages deploy hydrates the v0.4.18 assets.
+- The committed size/hash fallbacks hold the hydrated v0.4.18 digests.
+- Six real Minecraft screenshots from minecraft.net replaced the generated
+  scenes; the gallery credits Mojang Studios.
 
 ## Environment
 
@@ -134,7 +158,6 @@ updated: 2026-12-29
 - Merge the six green Dependabot PRs with a later version bump.
 - Same-toolchain 0.4.15/0.4.18 or 0.4.17/0.4.18 comparison if a speed claim is
   ever wanted.
-- Refresh the 26 s film if the compact window makes the old capture look dated.
 - Run one real version switch on a test instance (not user data).
 - Confirm a second Content search replaces the first page in the running app.
 - Windows 10 `SetWindowRgn` rounded region still needs a real desktop check.

@@ -16,12 +16,15 @@ Every released change, newest first. The product page keeps only the latest.
   buffer are removed; Sort moved into the Options row. Labels, hints, empty
   states, account rows and the release summary are shorter. Mod search
   debounce is 120 ms (was 200 ms).
-- **New product page.** Horizon-inspired single page with in-game scene
-  images, app gallery, developer card (fuvji · epufk), benchmark lab and
-  checksums. `manifest.webmanifest`, `llms.txt` and `sitemap.xml` follow.
+- **New product page.** Horizon-inspired single page with real in-game
+  Minecraft screenshots from minecraft.net, app gallery, developer card
+  (fuvji · epufk), benchmark lab and checksums. `manifest.webmanifest`,
+  `llms.txt` and `sitemap.xml` follow.
 - **New app captures.** The seven site screenshots were re-taken from the
   0.4.18 build at 1080×700; tooltips are suppressed in capture mode and the
   sidebar account line now fits the narrower rail.
+- **New film.** The 26 s site film was rebuilt from the new captures and the
+  aurora mark, with the same ambient score and captions.
 - **Local bench.** `tools/bench.ps1`, 5 runs, MinGW GNU build (Rust 1.100):
   67 ms CLI (p95 89 ms), 169 ms empty window, 164 ms with 200 jars,
   12.9/14.6 MB working set, 90.1/90.8 MB private, 401 handles, 0.00% idle.
