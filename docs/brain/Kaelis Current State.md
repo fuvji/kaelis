@@ -114,10 +114,11 @@ updated: 2026-12-30
   `ie4uinit.exe`, so the shell was only notified (`SHChangeNotify`) and the
   pinned shortcut re-touched; sign out or restart Explorer if an old icon is
   still visible.
-- Post-release site commit `ac478cb`: Pages deployed; the GitHub Release body
-  was re-synced from README "What's new in 0.4.18". CI run `52720312868` passed
-  Site assets and the Ubuntu and Windows verify jobs; the macOS-15-intel verify
-  job was still queued at commit time — record its result when it ends.
+- Post-release commits `ac478cb` and `4985a0e` deployed to Pages; the GitHub
+  Release body was re-synced from README "What's new in 0.4.18". CI run
+  `52720312868` was cancelled when `4985a0e` superseded it. CI run `52722350018`
+  (for `4985a0e`) passed Site assets, Ubuntu and Windows verify; the
+  macOS-15-intel verify job was still in progress at 09:45Z — check its result.
 - Private mirror `fuvji/kaelis-backup` (private) re-mirrored after the release
   record commit.
 
