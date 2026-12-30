@@ -110,7 +110,14 @@ updated: 2026-12-30
   copy.
 - Local Windows install: installed `Kaelis.exe` matches the release hash; the
   new `Kaelis-Setup.exe /S` replaced the old `Uninstall.exe` icon and registry
-  version, and `ie4uinit.exe -show` refreshed the shell icon cache.
+  version (now 0.4.18) and rewrote the shortcuts. This host has no
+  `ie4uinit.exe`, so the shell was only notified (`SHChangeNotify`) and the
+  pinned shortcut re-touched; sign out or restart Explorer if an old icon is
+  still visible.
+- Post-release site commit `ac478cb`: Pages deployed; the GitHub Release body
+  was re-synced from README "What's new in 0.4.18". CI run `52720312868` passed
+  Site assets and the Ubuntu and Windows verify jobs; the macOS-15-intel verify
+  job was still queued at commit time — record its result when it ends.
 - Private mirror `fuvji/kaelis-backup` (private) re-mirrored after the release
   record commit.
 
@@ -135,6 +142,9 @@ updated: 2026-12-30
 - The committed size/hash fallbacks hold the hydrated v0.4.18 digests.
 - Six real Minecraft screenshots from minecraft.net replaced the generated
   scenes; the gallery credits Mojang Studios.
+- The 26 s film, poster and captions were rebuilt from the new captures and the
+  aurora mark (`tools/build-film.ps1`); the ambient score was carried over from
+  the old master.
 
 ## Environment
 

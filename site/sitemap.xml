@@ -46,7 +46,7 @@
     <video:video>
       <video:thumbnail_loc>https://fuvji.github.io/kaelis/media/kaelis-intro-poster.jpg</video:thumbnail_loc>
       <video:title>Kaelis in 26 seconds</video:title>
-      <video:description>A short tour of the library, the install channel, and the launch flow.</video:description>
+      <video:description>A short tour of the compact window: content search, instances, and accounts.</video:description>
       <video:content_loc>https://fuvji.github.io/kaelis/media/kaelis-intro.mp4</video:content_loc>
       <video:duration>26</video:duration>
       <video:family_friendly>yes</video:family_friendly>

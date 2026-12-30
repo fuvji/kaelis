@@ -3,8 +3,8 @@
 #   powershell -NoProfile -File tools/make-brand-assets.ps1
 #
 # Outputs: assets/kaelis-mark.png (1024 px master), assets/kaelis.ico (16-256 px),
-#          site/assets/kaelis-mark.png (512 px), the 192/512 PWA icons, a 180 px
-#          touch icon, and the 1200x630 social card.
+#          the 192/512 PWA icons (site/assets/kaelis-mark-192.png and
+#          kaelis-mark-512.png), a 180 px touch icon and the 1200x630 social card.
 #
 # The mark is an aurora crystal shard: six flat facets around one ridge, drawn
 # on a fully transparent canvas with no plate. Keep these points in sync with
@@ -153,7 +153,6 @@ function Save-MarkIco([string]$path, [int[]]$sizes) {
 }
 
 Save-MarkPng (Join-Path $root "assets/kaelis-mark.png") 1024
-Save-MarkPng (Join-Path $root "site/assets/kaelis-mark.png") 512
 Save-MarkPng (Join-Path $root "site/assets/kaelis-mark-192.png") 192
 Save-MarkPng (Join-Path $root "site/assets/kaelis-mark-512.png") 512
 Save-MarkPng (Join-Path $root "site/assets/kaelis-touch.png") 180

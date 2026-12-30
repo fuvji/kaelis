@@ -3,13 +3,13 @@ type: reference
 summary: Durable Kaelis choices about versioning, performance claims, distribution and web.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-29
+last_touched: 2026-12-30
 title: Kaelis Decisions
 tags:
   - kaelis
   - decisions
 status: active
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Kaelis Decisions
@@ -44,9 +44,10 @@ updated: 2026-12-29
 - 0.4.18 is a compactness and identity release: the aurora crystal mark, a
   960×600 default window (minimum 720×300), no brand plate above the menu bar,
   no "Filter these results" bar (Sort moved into Options), one settings read per
-  start, a 120 ms search debounce and a new single-page site with generated
-  in-game scenes and a fuvji · epufk developer card. No new speed or size claim:
-  no local Rust linker was available, so CI is the compile/test gate.
+  start, a 120 ms search debounce and a new single-page site with real
+  Minecraft in-game screenshots from minecraft.net, a rebuilt 26 s film and a
+  fuvji · epufk developer card. No new speed or size claim: the local MinGW GNU
+  bench is a separate toolchain row from the 0.4.15 MSVC bench.
 - The developer is **fuvji** on GitHub and **epufk** in the modding scene; the
   site names both on the developer card and in the JSON-LD `Person` node.
 
@@ -142,8 +143,9 @@ updated: 2026-12-29
 
 - No ad network; GitHub Sponsors only, labelled.
 - Single inline document; no font/framework/CDN dependency.
-- Rounded web geometry, scene-image hero, reduced motion, no fixed background
-  layer or third-party request. No unmeasured "fastest" or "lightest" claim.
+- Rounded web geometry, real Minecraft screenshot hero (minecraft.net,
+  credited to Mojang Studios), reduced motion, no fixed background layer or
+  third-party request. No unmeasured "fastest" or "lightest" claim.
   The native Windows border and visible frame are removed. Windows 11 keeps
   the DWM rounded-corner preference; Windows 10 falls back to a DPI-scaled
   `SetWindowRgn` region, refreshed on resize and removed while maximized.

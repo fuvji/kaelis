@@ -3,13 +3,13 @@ type: reference
 summary: Measured post-0.4.15 candidates, maintenance and deferred Kaelis work.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-29
+last_touched: 2026-12-30
 title: Kaelis Roadmap
 tags:
   - kaelis
   - roadmap
 status: active
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Kaelis Roadmap
@@ -19,21 +19,23 @@ updated: 2026-12-29
 0.4.18 is a compactness and identity release: aurora crystal mark everywhere, a
 960×600 default window, the sidebar brand plate and the Content refine bar
 removed, one settings read per start, a 120 ms search debounce and a new
-single-page site.
+single-page site with real Minecraft screenshots and a rebuilt 26 s film.
 
 1. **Done on 2026-12-29/30 with a portable MinGW-w64 (gcc 16.2.0) linker and
    Rust 1.100.1 GNU:** `cargo fmt --all --check`, `cargo test --workspace`
    (316 passed, 6 ignored) and `tools/bench.ps1 -Runs 5` on the local release
    build (17,379,328 B): 67 ms CLI (p95 89 ms), 169 ms empty window, 164 ms
    with 200 jars, 12.9/14.6 MB working set, 90.1/90.8 MB private, 401 handles,
-   0.00% idle. Clippy runs on CI. The 0.4.17 comparison on the same GNU
-   toolchain was not run, so no speedup is claimed.
+   0.00% idle. Clippy 1.100.1 also passes locally (`-D warnings`). The 0.4.17
+   comparison on the same GNU toolchain was not run, so no speedup is claimed.
 2. **Done:** the seven site app views were re-captured at 1080×700 from the
    0.4.18 build (`KAELIS_SCREENSHOT_*`, `KAELIS_SCREENSHOT_FRAME=3000` so
    network lists settle). Tooltips are suppressed while capturing.
-3. **Still open:** a same-toolchain 0.4.17 vs 0.4.18 comparison (MinGW GNU or
-   MSVC) if a startup or size win is ever to be claimed, and a refresh of the
-   26 s film if the compact window makes it look dated.
+3. **Done:** the six generated scene images were replaced with real Minecraft
+   in-game screenshots from minecraft.net (credited in the gallery), and the
+   26 s film, poster and captions were rebuilt from the new captures and mark.
+4. **Still open:** a same-toolchain 0.4.17 vs 0.4.18 comparison (MinGW GNU or
+   MSVC) if a startup or size win is ever to be claimed.
 
 ## After 0.4.15
 
