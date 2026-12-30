@@ -72,8 +72,10 @@ updated: 2026-12-29
     200 jars window 164 ms, WS 14.6 MB, private 90.8 MB, 401 handles;
     0.00% idle CPU on both. This is a MinGW GNU row and stays separate from the
     0.4.15 MSVC row (60 / 159 / 158 ms, 90.5/91.1 MB). No speedup is claimed.
-  - Clippy was not run locally (component not installed at first); CI runs
-    `cargo clippy --workspace --all-targets -- -D warnings`.
+  - `cargo clippy --workspace --all-targets -- -D warnings`: pass after the
+    clippy component was added and `visible_mod_indices` was rewritten with
+    `rows.get(index)?` (first CI run failed Lints on Windows and Ubuntu for
+    that `question_mark` lint). CI pins Rust 1.89; local clippy is 1.100.1.
 - **Captures.** Seven app views re-taken at 1080×700 from the local 0.4.18
   build with `KAELIS_DATA_DIR` pointing at a temp fixture (instance "Skyblock
   Lab", accounts Nolch/Builder/Steve). `KAELIS_SCREENSHOT_FRAME=3000` lets the

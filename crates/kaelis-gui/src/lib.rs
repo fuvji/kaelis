@@ -12504,9 +12504,7 @@ fn visible_mod_indices(items: &[ModSearchItem], rows: &[ModRow], view: ModView) 
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
-            if rows.get(index).is_none() {
-                return None;
-            }
+            rows.get(index)?;
             if (item.provider == ModProvider::Modrinth && !view.show_modrinth)
                 || (item.provider == ModProvider::CurseForge && !view.show_curseforge)
             {
