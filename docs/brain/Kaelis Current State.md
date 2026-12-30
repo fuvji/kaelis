@@ -95,6 +95,12 @@ updated: 2026-12-30
   input than Realtime or High; the in-game heading reads "The game gets a
   clear lead"; `CHANGELOG.md` names the site footer. The GitHub Release body was
   re-synced from README "What's new in 0.4.19".
+- Deploy of `4339fc4`: the push-triggered Pages run `52738662397` failed at the
+  deploy step ("Multiple artifacts named github-pages" after a failed-job
+  rerun); a fresh `workflow_dispatch` run `52738949445` deployed success. The
+  live page shows two matching 14-polygon blocks (header and footer), no old
+  colours, the softened FAQ and v0.4.19. CI run `52736863584` for `0cfbf94`
+  was superseded by `4339fc4`.
 
 ## 0.4.18
 
