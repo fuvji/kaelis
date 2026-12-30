@@ -48,7 +48,9 @@ updated: 2026-12-30
   `site/assets/kaelis-mark.svg` and both inline SVGs in `site/index.html`, then
   compares every facet. It needs no Rust build; the CI "Site assets" job runs
   `pwsh -NoProfile -File tools/check-mark.ps1` after the version check. A
-  changed point, order, facet count or colour fails the push.
+  changed point, order, facet count or colour fails the push; commented-out
+  lines are ignored, and SVG formatting (attribute order, `62.0`, uppercase
+  hex) is normalized.
 - **Above normal priority.** `crates/kaelis-api/src/power.rs` promotes a
   launched JVM with one `SetPriorityClass(ABOVE_NORMAL_PRIORITY_CLASS)` call.
   `PriorityClass` is now `AboveNormal | Unchanged`; the Realtime and High paths

@@ -11,7 +11,7 @@
 # CI runs the same script in the "Site assets" job.
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$root = Split-Path -Parent $PSScriptRoot
 $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
 function Format-Number([double]$value) {
@@ -30,23 +30,26 @@ function Read-Source([string]$relative) {
     return [System.IO.File]::ReadAllText($path)
 }
 
-function Get-RustFacets([string]$text) {
+function Get-RustFacets([string]$raw) {
+    # Drop comments first: a commented-out facet or point is not painted.
+    $text = [regex]::Replace($raw, '(?s)/\*.*?\*/', '')
+    $text = [regex]::Replace($text, '(?m)//[^\r\n]*', '')
     $colors = @{}
-    $colorPattern = 'const\s+([A-Z0-9_]+)\s*:\s*egui::Color32\s*=\s*egui::Color32::from_rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\);'
+    $colorPattern = '(?m)^\s*const\s+([A-Z0-9_]+)\s*:\s*egui::Color32\s*=\s*egui::Color32::from_rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\);'
     foreach ($match in [regex]::Matches($text, $colorPattern)) {
         $colors[$match.Groups[1].Value.ToLowerInvariant()] = ConvertTo-Hex ([int]$match.Groups[2].Value) ([int]$match.Groups[3].Value) ([int]$match.Groups[4].Value)
     }
     $points = @{}
-    $pointPattern = 'const\s+([A-Z0-9_]+)\s*:\s*\(f32,\s*f32\)\s*=\s*\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\);'
+    $pointPattern = '(?m)^\s*const\s+([A-Z0-9_]+)\s*:\s*\(f32,\s*f32\)\s*=\s*\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\);'
     foreach ($match in [regex]::Matches($text, $pointPattern)) {
         $points[$match.Groups[1].Value.ToLowerInvariant()] = (Format-Number ([double]$match.Groups[2].Value)) + ',' + (Format-Number ([double]$match.Groups[3].Value))
     }
-    $block = [regex]::Match($text, 'const\s+FACETS\s*:[^=]*=\s*\[(.*?)\n\];', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $block = [regex]::Match($text, '(?m)^\s*const\s+FACETS\s*:[^=]*=\s*\[(.*?)\r?\n\];', [System.Text.RegularExpressions.RegexOptions]::Singleline)
     if (-not $block.Success) {
         throw 'FACETS array not found'
     }
     $facets = @()
-    foreach ($match in [regex]::Matches($block.Groups[1].Value, '\(&\[([^\]]+)\]\s*,\s*([A-Z0-9_]+)\s*\)')) {
+    foreach ($match in [regex]::Matches($block.Groups[1].Value, '(?m)^\s*\(&\[([^\]]+)\]\s*,\s*([A-Z0-9_]+)\s*\)')) {
         $coords = @()
         foreach ($rawName in ($match.Groups[1].Value -split '\s*,\s*')) {
             $name = $rawName.Trim().ToLowerInvariant()
@@ -64,8 +67,12 @@ function Get-RustFacets([string]$text) {
     return $facets
 }
 
-function Get-PowerShellFacets([string]$text) {
+function Get-PowerShellFacets([string]$raw) {
+    # Drop comments first: a commented-out facet or point is not painted.
+    $text = [regex]::Replace($raw, '(?s)<#.*?#>', '')
+    $text = [regex]::Replace($text, '(?m)^\s*#.*$', '')
     $colors = @{}
+    # Statements may share a line after a semicolon; comments are already gone.
     $colorPattern = '\$(\w+)\s*=\s*\[System\.Drawing\.Color\]::FromArgb\(\s*255\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)'
     foreach ($match in [regex]::Matches($text, $colorPattern)) {
         $colors[$match.Groups[1].Value.ToLowerInvariant()] = ConvertTo-Hex ([int]$match.Groups[2].Value) ([int]$match.Groups[3].Value) ([int]$match.Groups[4].Value)
@@ -75,11 +82,11 @@ function Get-PowerShellFacets([string]$text) {
     foreach ($match in [regex]::Matches($text, $pointPattern)) {
         $points[$match.Groups[1].Value.ToLowerInvariant()] = (Format-Number ([double]$match.Groups[2].Value)) + ',' + (Format-Number ([double]$match.Groups[3].Value))
     }
-    $facetsBlock = [regex]::Match($text, '\$facets\s*=\s*@\((.*?)\r?\n\)', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+    $facetsBlock = [regex]::Match($text, '(?m)^\s*\$facets\s*=\s*@\((.*?)\r?\n\)', [System.Text.RegularExpressions.RegexOptions]::Singleline)
     if (-not $facetsBlock.Success) {
         throw 'facets list not found'
     }
-    $colorList = [regex]::Match($text, '\$facetColors\s*=\s*@\(([^)]+)\)')
+    $colorList = [regex]::Match($text, '(?m)^\s*\$facetColors\s*=\s*@\(([^)]+)\)')
     if (-not $colorList.Success) {
         throw 'facetColors list not found'
     }
@@ -91,7 +98,7 @@ function Get-PowerShellFacets([string]$text) {
         }
     }
     $polygons = @()
-    foreach ($match in [regex]::Matches($facetsBlock.Groups[1].Value, '@\(\s*(\$[A-Za-z]\w*(?:\s*,\s*\$[A-Za-z]\w*)+)\s*\)')) {
+    foreach ($match in [regex]::Matches($facetsBlock.Groups[1].Value, '(?m)^\s*@\(\s*(\$[A-Za-z]\w*(?:\s*,\s*\$[A-Za-z]\w*)+)\s*\)')) {
         $coords = @()
         foreach ($rawName in ($match.Groups[1].Value -split '\s*,\s*')) {
             $name = $rawName.Trim().TrimStart('$').ToLowerInvariant()
@@ -130,9 +137,13 @@ function ConvertTo-NormalizedPoints([string]$raw) {
 
 function Get-SvgFacets([string]$text) {
     $facets = @()
-    $pattern = '<polygon\s+points="([^"]+)"\s+fill="(#[0-9A-Fa-f]{6})"\s*/>'
-    foreach ($match in [regex]::Matches($text, $pattern)) {
-        $facets += ((ConvertTo-NormalizedPoints $match.Groups[1].Value) + ' ' + $match.Groups[2].Value.ToLowerInvariant())
+    foreach ($tag in [regex]::Matches($text, '<polygon\b[^>]*/>')) {
+        $points = [regex]::Match($tag.Value, '\bpoints="([^"]+)"')
+        $fill = [regex]::Match($tag.Value, '\bfill="(#[0-9A-Fa-f]{6})"')
+        if (-not $points.Success -or -not $fill.Success) {
+            throw "polygon without points and fill: $($tag.Value.Trim())"
+        }
+        $facets += ((ConvertTo-NormalizedPoints $points.Groups[1].Value) + ' ' + $fill.Groups[1].Value.ToLowerInvariant())
     }
     return $facets
 }
