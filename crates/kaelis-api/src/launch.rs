@@ -1132,10 +1132,11 @@ where
     })?;
     plan.native_dir.retain_for_child();
     // Raise the JVM once, right after spawn, and never touch it again: the
-    // priority class survives for the life of the process, so a game keeps the
-    // realtime class (or high, when the host refuses the privilege) while it
-    // loads, plays, and even while it is alt-tabbed. The same call opts the
-    // process out of EcoQoS so a backgrounded game keeps the fast cores.
+    // priority class survives for the life of the process, so a game stays at
+    // Above normal while it loads, plays, and even while it is alt-tabbed.
+    // Above normal keeps the game ahead of ordinary work without taking CPU
+    // from the shell, audio or input threads. The same call opts the process
+    // out of EcoQoS so a backgrounded game keeps the fast cores.
     let pid = child.id().unwrap_or_default();
     let _priority = crate::power::promote(pid);
     // Hold a 0.5 ms scheduler tick for exactly as long as the game lives. Both

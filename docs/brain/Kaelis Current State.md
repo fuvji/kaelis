@@ -15,12 +15,11 @@ updated: 2026-12-30
 # Kaelis Current State
 
 > [!info] Snapshot
-> Current release **v0.4.18** (2026-12-30). Aurora crystal mark everywhere, a
-> compact 960×600 default window (minimum 720×300), no brand plate above the
-> menu bar, no "Filter these results" bar, one settings read per start, a
-> 120 ms search debounce, shorter in-app copy, refreshed app captures and a new
-> Horizon-inspired single-page site with real Minecraft screenshots and a
-> fuvji · epufk developer card.
+> Current release **v0.4.19** (2026-12-30). A richer 14-facet aurora crystal
+> mark everywhere, Above normal game process priority (no Realtime or High),
+> fresh app captures and a rebuilt 26 s film on the Horizon-inspired single-page
+> site with real Minecraft screenshots and a fuvji · epufk developer card. Builds
+> on the 0.4.18 compact 960×600 window and content cleanup.
 
 ## Repo
 
@@ -32,6 +31,40 @@ updated: 2026-12-30
   17,188,864 B `e96f8b60…`, setup 6,034,482 B `516a9985…`, DMG 17,610,900 B
   `256ea0de…`, macOS ZIP 15,496,684 B `435ffc3d…`, deb 8,444,660 B `a45d57df…`,
   AppImage 11,147,768 B `2fe171be…`, tar.gz 11,145,628 B `f1e980b6…`.
+
+## 0.4.19
+
+- **Aurora crystal v2.** `crates/kaelis-gui/src/mark.rs` now paints 14 convex
+  facets: ice and sky crown, Kaelis blue and aurora teal shoulders, a bright
+  mint and ice core, and violet and indigo toward the tip, still on a
+  transparent canvas with no plate. `tools/make-brand-assets.ps1` and
+  `site/assets/kaelis-mark.svg` hold the same 16 points and 14 polygons; the
+  inline SVG in `site/index.html` copies them. Regenerated: `assets/kaelis-mark.png`
+  (1024 px), `assets/kaelis.ico` (9 sizes), `site/assets/kaelis-mark-192.png`,
+  `kaelis-mark-512.png`, `kaelis-touch.png`, `og-kaelis.jpg` (1200×630).
+- **Above normal priority.** `crates/kaelis-api/src/power.rs` promotes a
+  launched JVM with one `SetPriorityClass(ABOVE_NORMAL_PRIORITY_CLASS)` call.
+  `PriorityClass` is now `AboveNormal | Unchanged`; the Realtime and High paths
+  are gone. EcoQoS opt-out and the 0.5 ms timer stay. README feature row, site
+  tick and FAQ, `llms.txt` and launch comments updated. No new benchmark: the
+  priority change is not claimed as a speedup.
+- **Fresh captures and film.** Seven app views re-taken at 1080×700 from the
+  local 0.4.19 build (status bar reads `Kaelis 0.4.19`, header card and About
+  card show the new mark). `tools/build-film.ps1` rebuilt
+  `site/media/kaelis-intro.mp4` (1920×1080, 60 fps, 25.9 s, 5.34 MB, AAC score
+  reused), poster and captions.
+- **Local verification (2026-12-30).** Portable MinGW-w64 + rustc 1.100.1 GNU:
+  - `cargo fmt --all --check`: pass.
+  - `cargo clippy --workspace --all-targets -- -D warnings`: pass.
+  - `cargo test --workspace`: 316 passed, 0 failed, 6 ignored (181 api, 59 core,
+    62 gui, 14 launcher); the priority test asserts the child receives
+    `ABOVE_NORMAL_PRIORITY_CLASS`, and the mark tests assert 14 convex facets in
+    the scene.
+  - `cargo build --release -p kaelis-launcher`: pass, 17,381,888 B local binary.
+
+### Release record (fill after tag)
+
+- Tag `v0.4.19`, CI run, release run, asset digests and site hydration: pending.
 
 ## 0.4.18
 
@@ -124,6 +157,10 @@ updated: 2026-12-30
 
 ## Bench
 
+- 0.4.19 was not benchmarked. The 0.4.18 MinGW GNU row (67 ms CLI, 169 ms
+  empty, 164 ms heavy, 12.9/14.6 MB working-set, 90.1/90.8 MB private, 0.00 %
+  idle) remains the latest local dataset and stays separate from the 0.4.15
+  MSVC row.
 - `tools/bench.ps1`, five runs, 2026-12-11, 0.4.15 MSVC local build: 60 ms CLI
   (p95 65 ms), 159 ms warm empty window, 158 ms with 200 jars, 90.5/91.1 MB
   private, 0.00 % idle. 0.4.14 control: 62 ms, 422 ms empty, 539 ms heavy,
@@ -140,7 +177,8 @@ updated: 2026-12-30
   blobs, vault graph or grain layer in 0.4.18.
 - Smart picker and direct rows cover Windows EXE/setup, macOS DMG/ZIP and Linux
   `.deb`/AppImage/`tar.gz`. No Windows ZIP.
-- The committed size/hash fallbacks hold the hydrated v0.4.18 digests.
+- The committed size/hash fallbacks hold the hydrated v0.4.18 digests until
+  the v0.4.19 release is hydrated.
 - Six real Minecraft screenshots from minecraft.net replaced the generated
   scenes; the gallery credits Mojang Studios.
 - The 26 s film, poster and captions were rebuilt from the new captures and the
@@ -161,14 +199,14 @@ updated: 2026-12-30
 
 - CI and release pin Rust **1.89.0**. The workspace minimum stays 1.85.
 - `reqwest` uses rustls only; `socket2` pinned at 0.4.10. `libc` is Unix-only.
-- Six Dependabot PRs remain open and unmerged (#1–#6); 0.4.18 ships without
+- Six Dependabot PRs remain open and unmerged (#1–#6); 0.4.19 ships without
   them.
 
 ## Open
 
 - Merge the six green Dependabot PRs with a later version bump.
-- Same-toolchain 0.4.15/0.4.18 or 0.4.17/0.4.18 comparison if a speed claim is
-  ever wanted.
+- Same-toolchain comparison (0.4.15/0.4.17/0.4.18/0.4.19) if a speed claim is
+  ever wanted; 0.4.19 priority change was not benchmarked.
 - Run one real version switch on a test instance (not user data).
 - Confirm a second Content search replaces the first page in the running app.
 - Windows 10 `SetWindowRgn` rounded region still needs a real desktop check.

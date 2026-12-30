@@ -2,6 +2,23 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.19
+
+- **Richer aurora crystal.** `mark.rs`, `tools/make-brand-assets.ps1` and
+  `site/assets/kaelis-mark.svg` now share a 14-facet crystal: ice and sky crown,
+  Kaelis blue and aurora teal shoulders, a bright mint and ice core, and violet
+  and indigo toward the tip, still on a transparent canvas with no plate. The
+  app icon, installer, README mark, PWA icons, touch icon, social card, site
+  header and inline SVG are regenerated from the same points.
+- **Above normal game priority.** `power::promote` now sets
+  `ABOVE_NORMAL_PRIORITY_CLASS` in one call instead of trying
+  `REALTIME_PRIORITY_CLASS` and falling back to `HIGH_PRIORITY_CLASS`. The game
+  keeps the EcoQoS opt-out and the 0.5 ms scheduler tick. No speed claim: this
+  was not benchmarked.
+- **Fresh app captures and film.** The seven 1080×700 site captures and the
+  26 s film, poster and captions were rebuilt from the 0.4.19 build with the
+  new mark.
+
 ## 0.4.18
 
 - **Aurora crystal mark.** `mark.rs` now paints a six-facet aurora crystal

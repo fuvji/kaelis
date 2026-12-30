@@ -16,7 +16,7 @@ updated: 2026-12-30
 
 ## Version line
 
-- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.18 is the current release.
+- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.19 is the current release.
 - 0.5.0 and 0.6.0 tags/releases remain published as history; do not delete them.
 - A version bump needs launcher code. A web-only or brain-only pass does not
   invent one.
@@ -48,6 +48,12 @@ updated: 2026-12-30
   Minecraft in-game screenshots from minecraft.net, a rebuilt 26 s film and a
   fuvji · epufk developer card. No new speed or size claim: the local MinGW GNU
   bench is a separate toolchain row from the 0.4.15 MSVC bench.
+- 0.4.19 upgrades the mark to a 14-facet aurora crystal with a glowing core
+  (same 128-unit grid in `mark.rs`, `make-brand-assets.ps1` and the SVG) and
+  promotes launched games to Above normal priority instead of Realtime and
+  High. Above normal keeps the game ahead of other apps without starving the
+  shell, audio or input; no speed win is claimed because nothing was
+  benchmarked. The earlier Realtime/High entries are history.
 - The developer is **fuvji** on GitHub and **epufk** in the modding scene; the
   site names both on the developer card and in the JSON-LD `Person` node.
 

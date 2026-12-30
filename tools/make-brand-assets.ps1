@@ -6,40 +6,53 @@
 #          the 192/512 PWA icons (site/assets/kaelis-mark-192.png and
 #          kaelis-mark-512.png), a 180 px touch icon and the 1200x630 social card.
 #
-# The mark is an aurora crystal shard: six flat facets around one ridge, drawn
-# on a fully transparent canvas with no plate. Keep these points in sync with
-# crates/kaelis-gui/src/mark.rs and site/assets/kaelis-mark.svg.
+# The mark is an aurora crystal with a glowing core: fourteen flat facets cut
+# one tall shard, drawn on a fully transparent canvas with no plate. Keep these
+# points in sync with crates/kaelis-gui/src/mark.rs and
+# site/assets/kaelis-mark.svg.
 
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$accent = [System.Drawing.Color]::FromArgb(255, 104, 160, 255)
-$iceLight = [System.Drawing.Color]::FromArgb(255, 196, 228, 255)
-$ice = [System.Drawing.Color]::FromArgb(255, 140, 196, 255)
-$blue = [System.Drawing.Color]::FromArgb(255, 104, 160, 255)
-$teal = [System.Drawing.Color]::FromArgb(255, 95, 224, 207)
-$deep = [System.Drawing.Color]::FromArgb(255, 58, 108, 236)
-$violet = [System.Drawing.Color]::FromArgb(255, 166, 140, 250)
+$accent = [System.Drawing.Color]::FromArgb(255, 112, 152, 255)
+$crownL = [System.Drawing.Color]::FromArgb(255, 232, 242, 255)
+$crownR = [System.Drawing.Color]::FromArgb(255, 194, 215, 255)
+$tableL = [System.Drawing.Color]::FromArgb(255, 244, 248, 255)
+$tableR = [System.Drawing.Color]::FromArgb(255, 169, 201, 255)
+$shoulderL = [System.Drawing.Color]::FromArgb(255, 143, 240, 225)
+$midL = [System.Drawing.Color]::FromArgb(255, 85, 220, 203)
+$shoulderR = [System.Drawing.Color]::FromArgb(255, 157, 189, 255)
+$midR = [System.Drawing.Color]::FromArgb(255, 112, 152, 255)
+$coreR = [System.Drawing.Color]::FromArgb(255, 232, 244, 255)
+$coreL = [System.Drawing.Color]::FromArgb(255, 184, 255, 243)
+$lowerL = [System.Drawing.Color]::FromArgb(255, 47, 179, 166)
+$violet = [System.Drawing.Color]::FromArgb(255, 161, 136, 255)
+$deep = [System.Drawing.Color]::FromArgb(255, 74, 104, 238)
+$indigo = [System.Drawing.Color]::FromArgb(255, 52, 70, 196)
 
-# Crystal outline and ridge in the 128 px design grid.
-$crown = @(64.0, 4.0)
-$right = @(100.0, 32.0)
-$rightLow = @(106.0, 72.0)
-$tip = @(54.0, 124.0)
-$leftLow = @(22.0, 88.0)
-$left = @(30.0, 42.0)
-$ridgeHigh = @(66.0, 46.0)
-$ridgeLow = @(58.0, 88.0)
+# Crystal outline, crown table and aurora core in the 128 px design grid.
+$A = @(62.0, 4.0); $B = @(94.0, 22.0); $C = @(106.0, 56.0); $D = @(96.0, 88.0)
+$E = @(58.0, 124.0); $F = @(26.0, 96.0); $G = @(20.0, 58.0); $H = @(36.0, 24.0)
+$T1 = @(62.0, 16.0); $T2 = @(82.0, 30.0); $T3 = @(58.0, 46.0); $T4 = @(42.0, 32.0)
+$C1 = @(58.0, 50.0); $C2 = @(74.0, 68.0); $C3 = @(56.0, 98.0); $C4 = @(40.0, 74.0)
 
 $facets = @(
-    @($crown, $right, $ridgeHigh),
-    @($crown, $ridgeHigh, $left),
-    @($right, $rightLow, $ridgeLow, $ridgeHigh),
-    @($left, $ridgeHigh, $ridgeLow, $leftLow),
-    @($rightLow, $tip, $ridgeLow),
-    @($leftLow, $ridgeLow, $tip)
+    @($A, $H, $T4, $T1),
+    @($A, $T1, $T2, $B),
+    @($T1, $T4, $T3),
+    @($T1, $T3, $T2),
+    @($H, $G, $T4),
+    @($T4, $G, $C4, $C1, $T3),
+    @($B, $C, $T2),
+    @($T2, $C, $C2, $C1, $T3),
+    @($C1, $C2, $C3),
+    @($C1, $C3, $C4),
+    @($G, $F, $C4),
+    @($C4, $F, $E, $C3),
+    @($C, $D, $C2),
+    @($C2, $D, $E, $C3)
 )
-$facetColors = @($iceLight, $ice, $blue, $teal, $deep, $violet)
+$facetColors = @($crownL, $crownR, $tableL, $tableR, $shoulderL, $midL, $shoulderR, $midR, $coreR, $coreL, $lowerL, $violet, $deep, $indigo)
 
 function New-MarkBitmap([int]$size) {
     $bitmap = New-Object System.Drawing.Bitmap $size, $size

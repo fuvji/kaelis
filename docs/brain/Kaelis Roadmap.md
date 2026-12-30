@@ -14,6 +14,19 @@ updated: 2026-12-30
 
 # Kaelis Roadmap
 
+## After 0.4.19
+
+0.4.19 is an identity and scheduling release: a 14-facet aurora crystal with a
+glowing core replaces the six-facet mark everywhere, and launched games are
+promoted to Above normal priority instead of Realtime and High. No new
+benchmark was run.
+
+1. **Done:** the seven app captures and the 26 s film were refreshed from the
+   0.4.19 build with the new mark.
+2. **Still open:** a same-toolchain comparison (MinGW GNU or MSVC) if a startup
+   or size win is ever to be claimed, and a measured check of whether Above
+   normal changes game frame pacing on this host.
+
 ## After 0.4.18
 
 0.4.18 is a compactness and identity release: aurora crystal mark everywhere, a

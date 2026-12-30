@@ -5,15 +5,14 @@
 //! without touching the game itself:
 //!
 //! * **Priority class.** Every JVM Kaelis starts is promoted immediately after
-//!   spawn and stays promoted for its whole life, so mod loading, chunk
-//!   generation, and rendering are scheduled ahead of ordinary work even when
-//!   the game is not the foreground window. `REALTIME_PRIORITY_CLASS` is tried
-//!   first because it is the lowest-latency class Windows offers; it needs
-//!   `SeIncreaseBasePriorityPrivilege`, so a normal (non-elevated) desktop
-//!   refuses it and the launch silently settles on `HIGH_PRIORITY_CLASS`
-//!   instead. Either way the game is never left at normal priority.
+//!   spawn to `ABOVE_NORMAL_PRIORITY_CLASS` and stays there for its whole life,
+//!   so mod loading, chunk generation, and rendering are scheduled ahead of
+//!   ordinary work even when the game is not the foreground window. Above
+//!   normal keeps the game ahead of other apps without taking CPU from the
+//!   shell, audio, or input threads the way Realtime or High can. The launcher
+//!   never asks for the realtime class and needs no privilege for this one.
 //! * **EcoQoS.** Windows may park a background process on efficiency cores at
-//!   a reduced clock even at high priority. A launched game is explicitly
+//!   a reduced clock even at above-normal priority. A launched game is explicitly
 //!   opted out of execution-speed throttling, so a backgrounded or full-screen
 //!   game keeps the performance cores for as long as it runs.
 //! * **Timer resolution.** The scheduler's default 15.6 ms tick is far coarser
@@ -29,11 +28,9 @@
 /// The class a promoted process actually received.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PriorityClass {
-    /// `REALTIME_PRIORITY_CLASS`: granted to an elevated host.
-    Realtime,
-    /// `HIGH_PRIORITY_CLASS`: the highest class a normal desktop allows.
-    High,
-    /// The host refused both; the game runs at its normal class.
+    /// `ABOVE_NORMAL_PRIORITY_CLASS`: one step above ordinary apps.
+    AboveNormal,
+    /// The host refused the change; the game runs at its normal class.
     Unchanged,
 }
 
@@ -112,10 +109,10 @@ mod imp {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
     use windows_sys::Win32::System::Threading::{
-        HIGH_PRIORITY_CLASS, OpenProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ABOVE_NORMAL_PRIORITY_CLASS, OpenProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
         PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
         PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, ProcessPowerThrottling,
-        REALTIME_PRIORITY_CLASS, SetPriorityClass, SetProcessInformation,
+        SetPriorityClass, SetProcessInformation,
     };
 
     /// `NtSetTimerResolution` in 100 ns units. 5,000 is exactly 0.5 ms; Windows
@@ -140,14 +137,11 @@ mod imp {
             return PriorityClass::Unchanged;
         }
         // SAFETY: `handle` is a live process handle with SET_INFORMATION
-        // access. Realtime needs a privilege an ordinary desktop does not
-        // hold, so the first refusal is expected and the second call is the
-        // real one.
+        // access. Above normal needs no privilege, so a refusal means the
+        // host blocks the change and the game keeps its normal class.
         let class = unsafe {
-            if SetPriorityClass(handle, REALTIME_PRIORITY_CLASS) != 0 {
-                PriorityClass::Realtime
-            } else if SetPriorityClass(handle, HIGH_PRIORITY_CLASS) != 0 {
-                PriorityClass::High
+            if SetPriorityClass(handle, ABOVE_NORMAL_PRIORITY_CLASS) != 0 {
+                PriorityClass::AboveNormal
             } else {
                 PriorityClass::Unchanged
             }
@@ -273,8 +267,8 @@ mod imp {
         use super::{lock_timer, promote};
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::{
-            GetPriorityClass, HIGH_PRIORITY_CLASS, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-            REALTIME_PRIORITY_CLASS,
+            ABOVE_NORMAL_PRIORITY_CLASS, GetPriorityClass, OpenProcess,
+            PROCESS_QUERY_LIMITED_INFORMATION,
         };
 
         fn priority(pid: u32) -> Option<u32> {
@@ -300,12 +294,10 @@ mod imp {
             let pid = child.id();
             promote(pid);
             let class = priority(pid);
-            assert!(
-                matches!(
-                    class,
-                    Some(REALTIME_PRIORITY_CLASS) | Some(HIGH_PRIORITY_CLASS)
-                ),
-                "expected realtime or high, got {class:?}"
+            assert_eq!(
+                class,
+                Some(ABOVE_NORMAL_PRIORITY_CLASS),
+                "expected above normal, got {class:?}"
             );
             let _ = child.kill();
             let _ = child.wait();
@@ -331,7 +323,7 @@ mod tests {
         let class = promote(0);
         assert!(matches!(
             class,
-            PriorityClass::Realtime | PriorityClass::High | PriorityClass::Unchanged
+            PriorityClass::AboveNormal | PriorityClass::Unchanged
         ));
     }
 

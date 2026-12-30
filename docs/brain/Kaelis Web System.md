@@ -19,7 +19,12 @@ One inline HTML document in `site/index.html`. No framework, webfont, analytics,
 cookie or third-party request. The download picker is local JavaScript; every
 artifact row is a direct link when scripting is off.
 
-## 0.4.18 structure
+## 0.4.19 structure
+
+The 0.4.19 page keeps the 0.4.18 structure with the 14-facet aurora crystal mark
+(header inline SVG, favicon, PWA icons, touch icon, social card), fresh app
+captures from the 0.4.19 build (status bar `Kaelis 0.4.19`) and the rebuilt
+26 s film with poster and captions. Copy names Above normal game priority.
 
 - Sticky blurred header: crystal mark + wordmark, section links, GitHub icon
   button, Download pill. Below 760 px the links swap to one native `<details>`

@@ -1,50 +1,82 @@
-//! The Kaelis mark: an aurora crystal shard.
+//! The Kaelis mark: an aurora crystal with a glowing core.
 //!
-//! One tall faceted crystal with a single ridge that runs from the top point to
-//! the bottom tip. Six flat facets wrap the ridge: ice at the crown, Kaelis blue
-//! on the right face, aurora teal on the left face, deep blue and violet at the
-//! base. There is no plate, stroke or shadow; every pixel outside the shard is
-//! transparent, so the mark sits on any surface. At 16 px the facets merge into
-//! one sharp, unmistakable crystal silhouette.
+//! Fourteen flat facets cut one tall crystal shard. The crown is polished ice
+//! and sky; the shoulders carry Kaelis blue and aurora teal; a bright mint and
+//! ice core glows in the middle; the pavilion cools into violet and deep indigo
+//! toward the tip. There is no plate, stroke or shadow: every pixel outside the
+//! shard is transparent, so the mark sits on any surface. At 16 px the tones
+//! merge into one sharp crystal with a bright heart.
 //!
 //! The geometry lives in a 128-unit grid so `tools/make-brand-assets.ps1` and
-//! the site SVG can copy the exact same points.
+//! the site SVG copy the exact same points.
 
 use eframe::egui;
 
-/// Crown highlight: the top-right facet catches the light.
-const ICE_LIGHT: egui::Color32 = egui::Color32::from_rgb(196, 228, 255);
-/// Second ice tone: the top-left facet.
-const ICE: egui::Color32 = egui::Color32::from_rgb(140, 196, 255);
-/// Kaelis blue: the main right face.
-const BLUE: egui::Color32 = egui::Color32::from_rgb(104, 160, 255);
+/// Crown highlight: the left bevel catches the light.
+const CROWN_L: egui::Color32 = egui::Color32::from_rgb(232, 242, 255);
+/// Second ice tone: the right bevel.
+const CROWN_R: egui::Color32 = egui::Color32::from_rgb(194, 215, 255);
+/// Table gloss: the polished left table facet.
+const TABLE_L: egui::Color32 = egui::Color32::from_rgb(244, 248, 255);
+/// Table sky: the right table facet.
+const TABLE_R: egui::Color32 = egui::Color32::from_rgb(169, 201, 255);
+/// Aurora mint: the left shoulder.
+const SHOULDER_L: egui::Color32 = egui::Color32::from_rgb(143, 240, 225);
 /// Aurora teal: the main left face.
-const TEAL: egui::Color32 = egui::Color32::from_rgb(95, 224, 207);
-/// Deep blue: the lower right facet.
-const DEEP: egui::Color32 = egui::Color32::from_rgb(58, 108, 236);
-/// Aurora violet: the lower left facet.
-const VIOLET: egui::Color32 = egui::Color32::from_rgb(166, 140, 250);
+const MID_L: egui::Color32 = egui::Color32::from_rgb(85, 220, 203);
+/// Sky blue: the right shoulder.
+const SHOULDER_R: egui::Color32 = egui::Color32::from_rgb(157, 189, 255);
+/// Kaelis blue: the main right face.
+const MID_R: egui::Color32 = egui::Color32::from_rgb(112, 152, 255);
+/// Glowing ice: the right half of the core.
+const CORE_R: egui::Color32 = egui::Color32::from_rgb(232, 244, 255);
+/// Glowing mint: the left half of the core.
+const CORE_L: egui::Color32 = egui::Color32::from_rgb(184, 255, 243);
+/// Deep teal: the lower left waist.
+const LOWER_L: egui::Color32 = egui::Color32::from_rgb(47, 179, 166);
+/// Aurora violet: the lower left pavilion.
+const VIOLET: egui::Color32 = egui::Color32::from_rgb(161, 136, 255);
+/// Deep blue: the lower right waist.
+const DEEP: egui::Color32 = egui::Color32::from_rgb(74, 104, 238);
+/// Indigo: the lower right pavilion and tip.
+const INDIGO: egui::Color32 = egui::Color32::from_rgb(52, 70, 196);
 
-/// Outline and ridge points on the 128-unit design grid.
-/// Crown, right shoulder, right waist, bottom tip, left waist, left shoulder,
-/// then the two ridge points that split the faces.
-const CROWN: (f32, f32) = (64.0, 4.0);
-const RIGHT: (f32, f32) = (100.0, 32.0);
-const RIGHT_LOW: (f32, f32) = (106.0, 72.0);
-const TIP: (f32, f32) = (54.0, 124.0);
-const LEFT_LOW: (f32, f32) = (22.0, 88.0);
-const LEFT: (f32, f32) = (30.0, 42.0);
-const RIDGE_HIGH: (f32, f32) = (66.0, 46.0);
-const RIDGE_LOW: (f32, f32) = (58.0, 88.0);
+/// Outline points on the 128-unit design grid, clockwise from the top.
+const A: (f32, f32) = (62.0, 4.0);
+const B: (f32, f32) = (94.0, 22.0);
+const C: (f32, f32) = (106.0, 56.0);
+const D: (f32, f32) = (96.0, 88.0);
+const E: (f32, f32) = (58.0, 124.0);
+const F: (f32, f32) = (26.0, 96.0);
+const G: (f32, f32) = (20.0, 58.0);
+const H: (f32, f32) = (36.0, 24.0);
+/// Crown table corners.
+const T1: (f32, f32) = (62.0, 16.0);
+const T2: (f32, f32) = (82.0, 30.0);
+const T3: (f32, f32) = (58.0, 46.0);
+const T4: (f32, f32) = (42.0, 32.0);
+/// Inner aurora core corners.
+const C1: (f32, f32) = (58.0, 50.0);
+const C2: (f32, f32) = (74.0, 68.0);
+const C3: (f32, f32) = (56.0, 98.0);
+const C4: (f32, f32) = (40.0, 74.0);
 
-/// The six flat facets, each a convex polygon in the 128-unit grid.
-const FACETS: [(&[(f32, f32)], egui::Color32); 6] = [
-    (&[CROWN, RIGHT, RIDGE_HIGH], ICE_LIGHT),
-    (&[CROWN, RIDGE_HIGH, LEFT], ICE),
-    (&[RIGHT, RIGHT_LOW, RIDGE_LOW, RIDGE_HIGH], BLUE),
-    (&[LEFT, RIDGE_HIGH, RIDGE_LOW, LEFT_LOW], TEAL),
-    (&[RIGHT_LOW, TIP, RIDGE_LOW], DEEP),
-    (&[LEFT_LOW, RIDGE_LOW, TIP], VIOLET),
+/// The fourteen flat facets, each a convex polygon in the 128-unit grid.
+const FACETS: [(&[(f32, f32)], egui::Color32); 14] = [
+    (&[A, H, T4, T1], CROWN_L),
+    (&[A, T1, T2, B], CROWN_R),
+    (&[T1, T4, T3], TABLE_L),
+    (&[T1, T3, T2], TABLE_R),
+    (&[H, G, T4], SHOULDER_L),
+    (&[T4, G, C4, C1, T3], MID_L),
+    (&[B, C, T2], SHOULDER_R),
+    (&[T2, C, C2, C1, T3], MID_R),
+    (&[C1, C2, C3], CORE_R),
+    (&[C1, C3, C4], CORE_L),
+    (&[G, F, C4], LOWER_L),
+    (&[C4, F, E, C3], VIOLET),
+    (&[C, D, C2], DEEP),
+    (&[C2, D, E, C3], INDIGO),
 ];
 
 /// Whether a grid point falls inside a convex polygon, including its edges.
@@ -193,7 +225,7 @@ mod tests {
 
     #[test]
     fn mark_reads_as_one_crystal_shard_at_every_size() {
-        // Crown, both faces, and the long base are all solid.
+        // Crown, both faces, the glowing core, and the long base are solid.
         assert!(inside_glyph(egui::pos2(0.50, 0.20)));
         assert!(inside_glyph(egui::pos2(0.62, 0.42)));
         assert!(inside_glyph(egui::pos2(0.40, 0.55)));
@@ -217,7 +249,7 @@ mod tests {
         // The plate is gone: the margin outside the shard stays empty.
         let margin = ((32 * 64 + 2) * 4) as usize;
         assert_eq!(icon.rgba[margin + 3], 0, "no background plate");
-        // Sample the main blue face, clear of the ridge.
+        // Sample the main blue face, clear of the core and the ridge.
         let face = ((26 * 64 + 32) * 4) as usize;
         assert_eq!(icon.rgba[face + 3], 255);
         assert!(

@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.18-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.19-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -49,7 +49,7 @@ away.
 | **Keyless catalogue** | All of Modrinth and CurseForge. No API key, no account. |
 | **Managed Java** | The runtime the version names, installed with the instance and before the first Play. |
 | **Portable instances** | `.kaelis.zip` round trip, plus Prism/MultiMC, CurseForge, and `.mrpack` imports. |
-| **Realtime-priority games** | Every JVM is promoted at spawn — realtime where Windows grants it, high everywhere else — and the launcher holds a 0.5 ms timer for as long as it runs. |
+| **Above-normal games** | Every JVM is promoted at spawn to Above normal priority and opted out of EcoQoS, while the launcher holds a 0.5 ms timer for as long as it runs. |
 | **Runs in parallel** | Per-instance guards let different instances run at once. |
 | **Reopens, never doubles** | One process, one tray icon. A second launch restores the window in ~120 ms. |
 | **Hibernates while you play** | Hides and empties its working set; one tray click brings it back. |
@@ -165,6 +165,20 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.19
+
+- **A richer aurora crystal.** The mark is now a 14-facet crystal: ice and sky
+  on the crown, Kaelis blue and aurora teal on the shoulders, a bright mint and
+  ice core, and violet and indigo toward the tip. It is regenerated for the app
+  icon, installer, README, social card, every site icon and the rebuilt film.
+- **Calmer game priority.** A launched JVM is now promoted to Above normal
+  priority instead of Realtime and High. The game stays ahead of ordinary
+  desktop work without taking CPU from the shell, audio, or input. The EcoQoS
+  opt-out and the 0.5 ms scheduler tick stay. No new speed claim: this was not
+  benchmarked.
+- **Fresh captures and film.** The seven site app screenshots and the 26 s film
+  were re-taken from the 0.4.19 build with the new mark.
 
 ## What's new in 0.4.18
 
