@@ -2,6 +2,33 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.18
+
+- **Aurora crystal mark.** `mark.rs` now paints a six-facet aurora crystal
+  shard; `tools/make-brand-assets.ps1` regenerates the PNG icons, ICO, touch
+  icon, OG card and `kaelis-mark.svg` from the same geometry.
+- **Compact window.** Default inner size 960×600, minimum 720×300, sidebar
+  164 pt (50 pt rail), slimmer sidebar margins. The window size and the app
+  now share one `load_settings()` read per start.
+- **Sidebar brand plate removed.** The logo and KAELIS text above the menu bar
+  are gone; the Overview and About cards keep the mark.
+- **Content cleanup.** The "Filter these results" bar and the `mod_refine`
+  buffer are removed; Sort moved into the Options row. Labels, hints, empty
+  states, account rows and the release summary are shorter. Mod search
+  debounce is 120 ms (was 200 ms).
+- **New product page.** Horizon-inspired single page with in-game scene
+  images, app gallery, developer card (fuvji · epufk), benchmark lab and
+  checksums. `manifest.webmanifest`, `llms.txt` and `sitemap.xml` follow.
+- **New app captures.** The seven site screenshots were re-taken from the
+  0.4.18 build at 1080×700; tooltips are suppressed in capture mode and the
+  sidebar account line now fits the narrower rail.
+- **Local bench.** `tools/bench.ps1`, 5 runs, MinGW GNU build (Rust 1.100):
+  67 ms CLI (p95 89 ms), 169 ms empty window, 164 ms with 200 jars,
+  12.9/14.6 MB working set, 90.1/90.8 MB private, 401 handles, 0.00% idle.
+  Separate toolchain from the 0.4.15 MSVC row; no speedup is claimed.
+- **Private mirror.** Full history and tags are mirrored to the private
+  repository `fuvji/kaelis-backup`.
+
 ## 0.4.17
 
 - **A new file is never deleted by cleanup.** If a replacement carries the name

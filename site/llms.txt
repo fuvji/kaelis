@@ -1,11 +1,12 @@
 # Kaelis — machine-readable project summary
-# https://fuvji.github.io/kaelis/llms.txt
+# https://fuvji.github.io/kaelis/llms.txt (v0.4.18)
 
-> Kaelis is a native Rust Minecraft launcher for Windows, macOS, and Linux.
+> Kaelis is a tiny native Rust Minecraft launcher for Windows, macOS, and Linux,
+> built by fuvji (known across the modding scene as epufk).
 > On the 0.4.6 bench-lite run it opened in 297 ms, kept an 18.9 MB idle working
 > set, and used 0.00% CPU while idle. Instances, mods, modpacks, resource packs,
-> shaders, and accounts live in one immediate-mode window with no telemetry and
-> no background service.
+> shaders, and accounts live in one compact native window (960×600 on first
+> launch) with no telemetry and no background service.
 
 ## What it does
 
@@ -19,6 +20,7 @@
 ## Links
 
 - Website: https://fuvji.github.io/kaelis/
+- Developer: fuvji · epufk — https://github.com/fuvji
 - Source: https://github.com/fuvji/kaelis
 - Releases: https://github.com/fuvji/kaelis/releases
 - Changelog: https://github.com/fuvji/kaelis/blob/main/CHANGELOG.md

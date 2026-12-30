@@ -4,9 +4,21 @@
         xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
   <url>
     <loc>https://fuvji.github.io/kaelis/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://fuvji.github.io/kaelis/assets/scene-hero.jpg</image:loc>
+      <image:title>Kaelis — Aurora valley</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://fuvji.github.io/kaelis/assets/scene-nether.jpg</image:loc>
+      <image:title>Kaelis — Nether cave</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://fuvji.github.io/kaelis/assets/scene-cherry.jpg</image:loc>
+      <image:title>Kaelis — Cherry grove</image:title>
+    </image:image>
     <image:image>
       <image:loc>https://fuvji.github.io/kaelis/assets/app-overview.png</image:loc>
       <image:title>Kaelis overview</image:title>

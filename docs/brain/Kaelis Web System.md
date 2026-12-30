@@ -1,16 +1,16 @@
 ---
 type: reference
-summary: Kaelis product page layout, vault graph, preview dialog, motion and benchmark lab.
+summary: Kaelis product page layout, scene gallery, preview dialog, motion and benchmark lab.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-29
+last_touched: 2026-12-29
 title: Kaelis Web System
 tags:
   - kaelis
   - web
   - design
 status: active
-updated: 2026-11-29
+updated: 2026-12-29
 ---
 
 # Kaelis Web System
@@ -19,99 +19,79 @@ One inline HTML document in `site/index.html`. No framework, webfont, analytics,
 cookie or third-party request. The download picker is local JavaScript; every
 artifact row is a direct link when scripting is off.
 
-## Hero viewport
+## 0.4.18 structure
 
-- The Overview capture is framed as a desktop window: a 38 px rail, the Kaelis
-  mark, a `Desktop` label and a teal `Native · local` state. It keeps the same
-  1080×700 image and adds no request.
-- The capture is the first of seven lightbox triggers. It opens from the image
-  itself, reuses the already-loaded overview and returns focus to that image.
+- Sticky blurred header: crystal mark + wordmark, section links, GitHub icon
+  button, Download pill. Below 760 px the links swap to one native `<details>`
+  menu; no custom focus trap.
+- Full-bleed hero: `assets/scene-hero.jpg` under a two-stop shade, one pill,
+  `Minecraft, at full speed.`, one-sentence lede, three actions (Download,
+  Windows setup, film) and a four-cell glass stats strip (297 ms, 18.9 MB,
+  0.00 %, 0 telemetry — the 0.4.6 bench-lite run).
+- Showcase: the Overview capture in a rounded frame with a glow, then six
+  chips (instances, mods, resource packs, shaders, modpacks, accounts).
+- Features: two split cards (launch, in-game) with `scene-adventurers.jpg` and
+  `scene-nether.jpg`, then ten compact feature cards.
+- Benchmarks: four stat cards, the benchmark lab, the data table and the note.
+- Gallery: six generated world scenes (16:9) in a three-column grid, then the
+  seven 1080×700 app captures in a four-column grid. All thirteen are lightbox
+  triggers in DOM order.
+- Film (poster + lazy MP4), developer card (avatar `assets/fuvji.jpg`,
+  `fuvji · epufk`, GitHub links, Discord card), downloads, automation, support,
+  FAQ, footer.
+- No fixed background blobs, vault graph or grain layer. The scene images are
+  the colour.
 
 ## Shape scale
 
 | Token | Value | Use |
 |---|---:|---|
-| `--r-sm` | 10 px | skip link, small controls |
-| `--r-md` | 14 px | commands, disclosures |
-| `--r-lg` | 20 px | previews, stats, support |
-| `--r-xl` | 28 px | hero, film, benchmark lab |
-| pill | 999 px | buttons and filter chips |
+| `--r-sm` | 12 px | skip link, menu rows |
+| `--r-md` | 18 px | cards, commands, disclosures, stats |
+| `--r-lg` | 26 px | hero stats, showcase frame, film, bench |
+| pill | 999 px | buttons, chips, picker controls |
 
-`corner-shape: squircle` is progressive enhancement only. Chart bars keep a flat
-zero edge and a small 4 px value edge so length stays readable.
+## Surfaces and tokens
 
-## Background
-
-- Base: near-black `#06070a` with three radial-gradient blooms.
-- Vault graph: one inline 1,600×1,000 SVG with 24 nodes, 47 edges, three
-  labels, five halos and three highlighted traces. It is `position: fixed`,
-  behind the content, `mix-blend-mode: screen`, and makes no extra request.
-- Motion: blooms and the graph use `transform`; the graph drift is a 72 s,
-  8 px total move. The highlighted traces are static. No animated dash offset,
-  animated blur, filter or background-position.
-- Texture: static `site/assets/grain.svg` (3 octaves, 180 px tile), opacity ~16%,
-  `mix-blend-mode: soft-light`.
-- The hero enters once with a short transform/opacity sequence; there is no
-  scroll-reveal observer.
-- Staged graph entrance is one first-load opacity sequence; reduced motion
-  freezes the blooms, graph, hero entrance, preview scale, benchmark value fade
-  and trend-line draw.
-- Graph labels hide below 700 px; opacity drops so the page stays quiet. The
-  radial mask fades the graph away from the copy side.
-- Text always sits on near-solid surfaces, never directly on the moving bloom.
-  Metadata uses `--dim: #808996`, lifted from `#6e7580` for AA contrast.
+- Base `#07080b`; panels `#0d1016` and `#11151d`; lines are white at 8 % and
+  16 %; text `#f5f6f4`, muted `#a4acb9`, dim `#7b8492`.
+- Accent gradient `#c2d7ff → #7da7ff → #67dfca` for primary buttons, headline
+  emphasis and the bench "new" bar. macOS picker accent is violet `#c4b5fd`,
+  Linux is mint `#65dfca`.
+- Display type is Bahnschrift / Avenir Next / Segoe UI Variable Display; body is
+  the system UI stack; metadata is the monospace stack. No web fonts.
 
 ## Smart downloads
 
 - The picker detects Windows, macOS or Linux from `userAgentData` / `platform`
-  and offers the native artifact. iPadOS (a touch-capable `MacIntel`) and Linux
-  ARM are deliberately not mapped to the x64-only Linux packages.
+  and offers the native artifact. iPadOS (touch-capable `MacIntel`) and Linux
+  ARM are not mapped to the x64-only Linux packages.
 - Windows recommends the portable EXE with a secondary Setup link; macOS the
-  universal DMG; Linux the AppImage. Every platform row remains available below.
-- Windows Setup is always discoverable: the sticky header and hero carry direct
-  actions independent of detection, the downloads header has a text link, and
-  the installer row has an accent rail and `INSTALLER` chip. On macOS/Linux only
-  the platform picker's Setup action is hidden.
-- At 340 px and below the section menu becomes a 36 px hamburger so Setup and
-  Download remain on the header line without horizontal overflow.
-- No new request: the picker only rewrites local links. The selected platform
-  tints the recommendation control blue, violet or mint through one CSS
-  variable; artifact URLs and labels do not depend on the tint.
-- The artifact tile shows `EXE`, `DMG` or `APPIMAGE` and follows the same
-  platform accent. Without JavaScript it stays on the static Windows fallback.
-- Windows setup, macOS ZIP and Linux `tar.gz` have their own hydrated size/hash
-  slots. The static fallbacks match the v0.4.13 release digests, not older
-  files that may sit in a developer's `site/downloads` folder. The EXE fallback
-  is 16.3 MB and the DMG fallback is 16.7 MB.
-- 0.4.13 changed only the version and seven checksum fallbacks; layout, motion
-  and the benchmark lab are unchanged. The repo fallbacks had stayed on 0.4.12
-  after the release (Pages hydrates at deploy, so only the repo preview was
-  stale); they were corrected on 2026-11-29 and now equal the live page.
-- Each checksum row has a local Copy control with a transient Copied state.
+  universal DMG; Linux the AppImage. Every platform row remains below.
+- Windows Setup stays discoverable: hero button, downloads header link and the
+  installer row with accent background and `INSTALLER` chip.
+- The artifact tile shows `EXE`, `DMG` or `APPIMAGE` through one CSS variable.
+- Every `data-release` size/hash slot is unchanged, so `tools/hydrate-site.ps1`
+  still finds exactly one of each. Fallbacks hold the previous release until the
+  Pages deploy hydrates them.
 
 ## Preview viewer
 
-- Six 1080×700 gallery cards plus the hero Overview are ordinary image links;
-  JavaScript upgrades all seven to one native `<dialog>` capped at 1,180 px.
-- The dialog is named by its changing title and described by its one-line meta;
-  initial focus lands on that title so the image context is announced first.
+- One native `<dialog>` capped at 1,180 px, opened by every `data-lightbox-src`
+  trigger (13 in 0.4.18). Title and one-line meta change per slide; focus lands
+  on the title.
 - Left/right arrows, Escape, the close control and a pointer-safe backdrop click
-  dismiss it. Focus returns to the originating card and body scroll unlocks
-  immediately.
+  dismiss it. Focus returns to the originating card.
+- The lightbox image keeps its natural aspect ratio (16:9 scenes, 1080:700 app
+  captures) and is capped by viewport height.
 - `scrollbar-gutter: stable` on the root keeps the modal-open scrollbar change
-  from shifting the page; `overscroll-behavior: contain` limits scroll chaining.
-- The dialog reuses the preview image already on the page; it does not preload a
-  second copy. The count is a polite live region.
-- Hover and keyboard focus raise an `Expand` control. Reduced motion removes the
-  image scale but keeps the affordance.
+  from shifting the page.
 
 ## Benchmark lab
 
 - Tabs: Memory / Startup / CLI.
 - Three releases share one harness: 0.3.7, 0.4.5, 0.4.6.
 - Zero-baseline horizontal bars, direct values, one shared scale per metric.
-- Values fade/translate once when the metric changes; reduced motion prints them
-  directly.
 - Memory trend SVG + data table fallback.
 - Delta colour is reserved for a real win; flat metrics use muted text and say
   "within run-to-run noise".
@@ -119,33 +99,17 @@ zero edge and a small 4 px value edge so length stays readable.
 - Startup: 285.3 → 288.8 → 296.8 ms (flat/noise).
 - CLI: 62.5 → 63.0 → 63.1 ms (flat/noise).
 
-## Surfaces
-
-- Core panels share a 1 px inset top highlight and a deep, low-opacity shadow.
-  There is no continuous shadow animation.
-- Section labels carry a short gradient rule. The benchmark scale has a static
-  tick ruler for scale only; it is not a second dataset.
-
 ## Performance rules
 
-- Hero screenshot is the only preloaded image; previews are lazy.
-- Film has `preload="none"`. Its 147,409 B poster is not requested until the
-  film is within 300 px; a 520×944 Chromium check saw it absent at the top and
-  present after scroll. The play control links to the MP4 before JavaScript.
-- Sections paint immediately; there is no reveal observer or `js` marker. The
-  hero entrance is a one-shot CSS animation.
-- `content-visibility: auto` on below-fold sections.
-- No third-party embeds; no ad network. Sponsorship is a hand-reviewed link.
-- The graph is one inline SVG with no filter; its only ambient motion is a
-  slow group transform. Preview cards use a small perspective tilt on fine
-  pointers; the benchmark trend line draws once.
-- Mobile section navigation is a native `<details>` menu: no custom focus trap,
-  Escape closes it, and section links close it before navigating.
-- The preview dialog reuses the existing image and clears its `src` on close, so
-  opening it does not create another asset request.
-- The sticky-header progress hairline is a CSS scroll-driven animation, not a
-  scroll listener. It is absent when reduced motion is requested or the
-  timeline API is unavailable.
+- Scene hero and the crystal mark are the only preloaded assets; every gallery
+  image, app capture, avatar and poster is lazy.
+- Film has `preload="none"`; its poster is requested only when the film is
+  within 300 px. The play control links to the MP4 before JavaScript.
+- Below-fold sections use `content-visibility: auto`. The hero entrance is a
+  one-shot CSS animation; reduced motion removes it.
+- Hover motion is limited to small transform lifts and image scales. No scroll
+  listener, reveal observer, animated blur or third-party embed.
+- Mobile navigation is the same native `<details>` menu; Escape closes it.
 - Static site can deploy at a project subpath or domain root.
 
 ## Links

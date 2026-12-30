@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
-  <title id="title">Kaelis mark: a folded launch dart</title>
-  <g shape-rendering="geometricPrecision">
-    <polygon points="12.8,17.92 115.2,64 38.4,62.656" fill="#70a5ff"/>
-    <polygon points="38.4,65.344 115.2,64 12.8,110.08" fill="#2e70e8"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Kaelis">
+  <polygon points="64,4 100,32 66,46" fill="#c4e4ff"/>
+  <polygon points="64,4 66,46 30,42" fill="#8cc4ff"/>
+  <polygon points="100,32 106,72 58,88 66,46" fill="#68a0ff"/>
+  <polygon points="30,42 66,46 58,88 22,88" fill="#5fe0cf"/>
+  <polygon points="106,72 54,124 58,88" fill="#3a6cec"/>
+  <polygon points="22,88 58,88 54,124" fill="#a68cfa"/>
 </svg>

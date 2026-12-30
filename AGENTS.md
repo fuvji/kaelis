@@ -21,8 +21,9 @@ requests on the product page.
 - No hidden state, telemetry endpoint, cookie or third-party page request.
 - No source leaks into `site/`, release assets or public artifacts.
 - Preserve the licence: proprietary freeware, not open source.
-- Web: one inline document; rounded radius tokens; transform-only aurora;
-  static grain; lazy previews; reduced-motion fallbacks.
+- Web: one inline document; rounded radius tokens; scene-image hero; no fixed
+  background layer or third-party request; lazy previews; reduced-motion
+  fallbacks.
 
 ## Local commands
 
@@ -34,10 +35,18 @@ cargo build --release -p kaelis-launcher
 powershell -NoProfile -File tools/serve-site.ps1 -Port 8088
 ```
 
-This Windows host has a local MSVC Rust toolchain (`cargo`, `rustc` and the
-Visual Studio C++ build tools). Run the local commands above before a push. CI
-is still the independent compile/test gate and the only source of published
-binaries; release builds pin Rust 1.89.0.
+Run the local commands above before a push when this host has a working Rust
+linker. CI is the independent compile/test gate and the only source of
+published binaries; release builds pin Rust 1.89.0. A host with only `rustfmt`
+still gets a syntax check from `cargo fmt --all --check`.
+
+## Standing sync rule
+
+When a change is done: bump the version when launcher code changed, update
+README, CHANGELOG and this brain, run the checks, commit and push, wait for CI,
+tag and release, verify the live page and checksums, then mirror the full
+source to the private backup repository `fuvji/kaelis-backup`. Do not leave a
+finished change uncommitted, undocumented or unbacked up.
 
 ## Release contract
 

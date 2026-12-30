@@ -9,8 +9,8 @@ mod tray;
 use eframe::egui;
 use kaelis_api::account_import::{self, ImportScan, ImportedAccount};
 use kaelis_api::accounts::{
-    AccountKind, AccountMode, LauncherSettings, SavedAccount, load_settings, migrated_accounts,
-    resolved_mode, save_settings,
+    AccountKind, AccountMode, LauncherSettings, SavedAccount, migrated_accounts, resolved_mode,
+    save_settings,
 };
 use kaelis_api::auth::{
     AuthSession, DeviceCodeResponse, MicrosoftAuth, OfflineProfile, fetch_crafatar_head,
@@ -82,8 +82,8 @@ const RAIL_WIDTH: f32 = 960.0;
 /// Content stops growing past this width; on a wide monitor the extra space
 /// becomes margin instead of kilometre-long label rows.
 const CONTENT_MAX: f32 = 1180.0;
-const SIDEBAR_WIDTH: f32 = 184.0;
-const RAIL_SIDEBAR_WIDTH: f32 = 56.0;
+const SIDEBAR_WIDTH: f32 = 164.0;
+const RAIL_SIDEBAR_WIDTH: f32 = 50.0;
 const MOD_ICON_BYTES: usize = 1024 * 1024;
 const MOD_ICON_SIZE: f32 = 32.0;
 const MOD_ICON_CONCURRENCY: usize = 6;
@@ -98,10 +98,9 @@ const INSTANCE_ICON_BYTES: u64 = 8 * 1024 * 1024;
 const ARTWORK_EDGE: u32 = 256;
 /// Typing pauses this long before the mod browser queries both platforms.
 ///
-/// Long enough to fold a burst of keystrokes into one request, short enough
-/// that the first result does not feel like a wait; an explicit Enter still
-/// searches on the spot.
-const MOD_SEARCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(200);
+/// Short enough to feel immediate, long enough to fold a fast keystroke burst
+/// into one request; an explicit Enter still searches on the spot.
+const MOD_SEARCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(120);
 /// A provider that has not answered by now is reported as unavailable. The
 /// other provider's page is already on screen, so this only ends the spinner;
 /// it is a failure bound, not a delay on the successful path.
@@ -110,7 +109,6 @@ const MOD_SEARCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(6)
 /// keeps the catalogue browsable.
 const MOD_SEARCH_LIMIT: u32 = 30;
 const MOD_SEARCH_ID: &str = "kaelis-mod-search";
-const MOD_REFINE_ID: &str = "kaelis-mod-refine";
 const INSTANCE_FILTER_ID: &str = "kaelis-instance-filter";
 const INSTALLED_FILTER_ID: &str = "kaelis-installed-filter";
 /// Focus handle for the artwork field, so Ctrl+V can tell an image paste from
@@ -408,7 +406,6 @@ struct ContentRequest {
     search: bool,
     retry_search: bool,
     clear_search: bool,
-    reset_filters: bool,
     clear_queue: bool,
     cancel_install: bool,
     cancel_modpack: bool,
@@ -495,8 +492,6 @@ struct ModRow {
     compatibility_line: String,
     kind: ContentKind,
     match_tokens: Vec<String>,
-    /// Lowercase title + slug + description, used by the instant refine box.
-    search_text: String,
     relevance: u8,
 }
 
@@ -1027,7 +1022,6 @@ pub struct KaelisApp {
     mod_last_request: String,
     mod_signature_changed_at: Option<std::time::Instant>,
     mod_auto_search: bool,
-    mod_refine: String,
     mod_sort: ModSort,
     mod_show_modrinth: bool,
     mod_show_curseforge: bool,
@@ -1290,6 +1284,7 @@ impl KaelisApp {
         runtime: Handle,
         sweeper: tokio::task::JoinHandle<()>,
         handoff: Option<HandoffServer>,
+        launcher_settings: LauncherSettings,
         start_hidden: bool,
     ) -> Self {
         // Start-up housekeeping is disk and keychain work with no deadline, so
@@ -1314,7 +1309,6 @@ impl KaelisApp {
         // Windows paints the tray menu itself, so the dark preference has to
         // be installed before that menu is created.
         platform::enable_dark_menus();
-        let launcher_settings = load_settings();
         if launcher_settings.launch_at_startup {
             // A portable folder that was moved leaves the old path behind;
             // rewriting it at start keeps the sign-in entry pointing here.
@@ -1346,6 +1340,13 @@ impl KaelisApp {
         // frame after focus loss, which an idle launcher never schedules.
         platform::start_idle_guard();
         install_style(&creation.egui_ctx);
+        if std::env::var_os("KAELIS_SCREENSHOT").is_some() {
+            // Captures must not include a stray hover tooltip from wherever the
+            // pointer happens to rest while the fixture window opens.
+            creation
+                .egui_ctx
+                .style_mut(|style| style.interaction.tooltip_delay = f32::INFINITY);
+        }
 
         let instances = Instance::load_all().unwrap_or_default();
         let selected_instance = instances.first().map(|instance| instance.id.clone());
@@ -1495,7 +1496,6 @@ impl KaelisApp {
             mod_last_request: String::new(),
             mod_signature_changed_at: None,
             mod_auto_search: launcher_settings.search_as_typed,
-            mod_refine: String::new(),
             mod_sort: ModSort::Relevance,
             mod_show_modrinth: launcher_settings.search_modrinth,
             mod_show_curseforge: launcher_settings.search_curseforge,
@@ -2298,9 +2298,8 @@ impl KaelisApp {
         let Some(text) = clipboard_query_text() else {
             return;
         };
-        let buffers: [(&str, &mut String); 4] = [
+        let buffers: [(&str, &mut String); 3] = [
             (MOD_SEARCH_ID, &mut self.mod_query),
-            (MOD_REFINE_ID, &mut self.mod_refine),
             (INSTALLED_FILTER_ID, &mut self.installed_filter),
             (INSTANCE_FILTER_ID, &mut self.instance_filter),
         ];
@@ -2477,7 +2476,7 @@ impl KaelisApp {
                     Some(instance) => {
                         format!("Mods, packs, and shaders → {}", instance.name)
                     }
-                    None => "Mods, packs, and shaders · pick an instance first".to_owned(),
+                    None => "Pick an instance first".to_owned(),
                 },
             ),
         };
@@ -6431,37 +6430,19 @@ impl KaelisApp {
         } else {
             SIDEBAR_WIDTH
         };
-        let margin = if rail { 9.0 } else { 12.0 };
+        let margin = if rail { 8.0 } else { 10.0 };
         egui::SidePanel::left("kaelis-navigation")
             .resizable(false)
             .exact_width(width)
             .frame(
                 egui::Frame::none()
                     .fill(SURFACE)
-                    .inner_margin(egui::Margin::symmetric(margin, 12.0)),
+                    .inner_margin(egui::Margin::symmetric(margin, 10.0)),
             )
             .show(context, |ui| {
-                if rail {
-                    ui.vertical_centered(|ui| {
-                        draw_brand_mark(ui, 24.0);
-                    });
-                } else {
-                    ui.horizontal(|ui| {
-                        draw_brand_mark(ui, 24.0);
-                        ui.add_space(8.0);
-                        ui.label(egui::RichText::new("KAELIS").strong().size(13.0));
-                    });
-                }
-                // Hairline under the brand block: one rule, no card, so the
-                // rail reads as chrome rather than a stack of panels.
-                ui.add_space(10.0);
-                let rule_y = ui.cursor().min.y;
-                ui.painter().hline(
-                    ui.max_rect().x_range(),
-                    rule_y,
-                    egui::Stroke::new(1.0_f32, BORDER),
-                );
-                ui.add_space(9.0);
+                // The rail is navigation only: no brand plate above the tabs,
+                // so the workspace opens on the first row with no dead header.
+                ui.add_space(5.0);
                 for (index, tab) in Tab::ALL.into_iter().enumerate() {
                     let selected = self.current_tab == tab;
                     // Painted by hand: a capsule row with a short hover fade,
@@ -6695,11 +6676,11 @@ impl KaelisApp {
 
     fn account_kind(&self) -> String {
         let base = if self.microsoft_session.is_some() {
-            "Microsoft · online"
+            "Microsoft"
         } else if self.offline_account.is_some() {
-            "Offline · local"
+            "Offline"
         } else {
-            "Not signed in"
+            "Signed out"
         };
         match self.accounts.len() {
             0 | 1 => base.to_owned(),
@@ -7838,7 +7819,7 @@ impl KaelisApp {
                                         .color(MUTED),
                                 )
                                 .on_hover_text(
-                                    "Every mod, resource pack and shader pack is re-resolved for the new version. A file with no compatible build is disabled instead of crashing the first launch.",
+                                    "Re-matches content for the new version. Incompatible files are disabled.",
                                 );
                             });
                             editor_row(ui, "Loader", |ui| {
@@ -7982,13 +7963,6 @@ impl KaelisApp {
                                     );
                                 });
                             }
-                            ui.label(
-                                egui::RichText::new(
-                                    "Mods need the loader; packs, shaders, and worlds install directly.",
-                                )
-                                .size(9.5)
-                                .color(MUTED),
-                            );
                         },
                     );
                     editor_section(
@@ -8266,7 +8240,6 @@ impl KaelisApp {
             self.mod_rows.clear();
             self.mod_icons.clear();
             self.mod_results_query.clear();
-            self.mod_refine.clear();
             self.mod_last_request.clear();
             self.mod_pending_signature.clear();
             self.mod_signature_changed_at = Some(std::time::Instant::now());
@@ -8476,16 +8449,13 @@ impl KaelisApp {
                     .eq_ignore_ascii_case("vanilla")
                 {
                     (
-                        format!(
-                            "Minecraft {} · vanilla · no mods",
-                            self.new_instance_version
-                        ),
+                        format!("Minecraft {} · vanilla", self.new_instance_version),
                         MUTED,
                     )
                 } else {
                     (
                         format!(
-                            "Minecraft {} · {} · mods supported",
+                            "Minecraft {} · {}",
                             self.new_instance_version, self.new_instance_loader
                         ),
                         accent_soft(),
@@ -8509,8 +8479,8 @@ impl KaelisApp {
                 ui,
                 &mut self.instance_filter,
                 INSTANCE_FILTER_ID,
-                "Filter by name, group, version, or loader…",
-                330.0,
+                "Filter instances…",
+                280.0,
             );
             if ui
                 .button("Recheck")
@@ -8549,13 +8519,7 @@ impl KaelisApp {
                 .any(|instance| instance_matches(instance, &self.instance_filter))
         {
             Self::glass_frame().show(ui, |ui| {
-                ui.label(
-                    egui::RichText::new(format!(
-                        "No instance matches \"{}\".",
-                        self.instance_filter.trim()
-                    ))
-                    .color(MUTED),
-                );
+                ui.label(egui::RichText::new("No matches.").color(MUTED));
                 if ui.small_button("Clear filter").clicked() {
                     self.instance_filter.clear();
                 }
@@ -8976,7 +8940,6 @@ impl KaelisApp {
                     self.mod_rows.clear();
                     self.mod_icons.clear();
                     self.mod_results_query.clear();
-                    self.mod_refine.clear();
                     self.mod_last_request.clear();
                     self.mod_pending_signature.clear();
                     self.mod_signature_changed_at = Some(std::time::Instant::now());
@@ -9155,10 +9118,10 @@ impl KaelisApp {
             });
             ui.add_space(6.0);
             let hint = match self.content_kind {
-                ContentKind::Mod => "Search mods by name, or paste a link or .jar path…",
-                ContentKind::ResourcePack => "Search resource packs, or paste a link or .zip path…",
-                ContentKind::Shader => "Search shaders, or paste a link or .zip path…",
-                ContentKind::Modpack => "Search modpacks, or drop a .mrpack to install it…",
+                ContentKind::Mod => "Search mods…",
+                ContentKind::ResourcePack => "Search resource packs…",
+                ContentKind::Shader => "Search shaders…",
+                ContentKind::Modpack => "Search modpacks…",
             };
             ui.horizontal(|ui| {
                 // Capped: a field that spans the window on a 1440 px display is
@@ -9328,23 +9291,20 @@ impl KaelisApp {
                     }
                     ui.checkbox(&mut self.mod_auto_search, "Search as I type");
                 });
+                ui.menu_button(format!("Sort: {}", self.mod_sort.label()), |ui| {
+                    for sort in ModSort::ALL {
+                        ui.selectable_value(&mut self.mod_sort, sort, sort.label());
+                    }
+                })
+                .response
+                .on_hover_text("Order the results.");
                 if self.search_busy {
                     ui.add(egui::Spinner::new().size(13.0));
                 }
             });
             if self.content_kind == ContentKind::Modpack {
-                ui.horizontal_wrapped(|ui| {
-                    chip(ui, "Whole instances", accent_soft()).on_hover_text(
-                        "A pack ships its Minecraft version, loader, and mods, so it installs as its own instance.",
-                    );
-                    ui.label(
-                        egui::RichText::new(
-                            "Installs from Modrinth .mrpack archives, or drop a .mrpack here.",
-                        )
-                        .size(9.5)
-                        .color(MUTED),
-                    );
-                });
+                chip(ui, "Whole instances", accent_soft())
+                    .on_hover_text("A pack installs as its own instance.");
             }
             if self.content_kind == ContentKind::Shader && !self.has_shader_loader() {
                 ui.horizontal_wrapped(|ui| {
@@ -9361,13 +9321,6 @@ impl KaelisApp {
                         self.mod_query = "iris".to_owned();
                         request.kind = Some(ContentKind::Mod);
                     }
-                    ui.label(
-                        egui::RichText::new(
-                            "Shader packs only render once a shader loader is installed.",
-                        )
-                        .size(9.5)
-                        .color(MUTED),
-                    );
                 });
             }
             if self.content_kind.uses_loader()
@@ -9381,27 +9334,19 @@ impl KaelisApp {
                         ui,
                         "Vanilla instance",
                         StatusKind::Warning.color(),
-                    );
-                    ui.label(
-                        egui::RichText::new(
-                            "Mods need Fabric, Forge, NeoForge, or Quilt — set one up in Instances first.",
-                        )
-                        .size(9.5)
-                        .color(MUTED),
-                    );
+                    )
+                    .on_hover_text("Needs Fabric, Forge, NeoForge, or Quilt.");
                 });
             }
         });
         if let Some(kind) = request.kind {
             self.content_kind = kind;
-            self.mod_refine.clear();
             self.reset_browse();
             self.persist_settings();
             request.search = true;
         }
         if request.clear_search {
             self.mod_query.clear();
-            self.mod_refine.clear();
             self.reset_browse();
         }
         if let Some(id) = new_target
@@ -9672,9 +9617,6 @@ impl KaelisApp {
                 ),
             );
         }
-        if request.reset_filters {
-            self.mod_refine.clear();
-        }
         if let Some(index) = request.install
             && let Some(item) = self.mod_results.items.get(index).cloned()
         {
@@ -9769,7 +9711,6 @@ impl KaelisApp {
         let visible = visible_mod_indices(
             &self.mod_results.items,
             &self.mod_rows,
-            &self.mod_refine,
             ModView {
                 sort: self.mod_sort,
                 show_modrinth: self.mod_show_modrinth,
@@ -9777,32 +9718,6 @@ impl KaelisApp {
             },
         );
         let loaded = self.mod_results.items.len();
-        Self::glass_frame().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                // No caption: the pill's own hint says what it filters, and the
-                // row is the first thing under the search bar it belongs to.
-                // Capped, not full width: a search field the width of the
-                // window reads as a text editor, and the sort control beside it
-                // was the only thing it had to share the row with.
-                let width = (ui.available_width() - 190.0).clamp(120.0, 320.0);
-                search_pill(
-                    ui,
-                    &mut self.mod_refine,
-                    MOD_REFINE_ID,
-                    "Filter these results…",
-                    width,
-                );
-                egui::ComboBox::from_id_source("kaelis-mod-sort")
-                    .selected_text(self.mod_sort.label())
-                    .width(112.0)
-                    .show_ui(ui, |ui| {
-                        for sort in ModSort::ALL {
-                            ui.selectable_value(&mut self.mod_sort, sort, sort.label());
-                        }
-                    });
-            });
-        });
         if !self.mod_results.failures.is_empty() {
             Self::card_frame().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -9825,24 +9740,14 @@ impl KaelisApp {
             Self::glass_frame().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let (title, hint) = if loaded > 0 {
-                    (
-                        "Nothing matches these filters",
-                        "Clear the filter text or switch back to All.".to_owned(),
-                    )
+                    ("No matches", "Enable a catalogue in Options.".to_owned())
                 } else if self.search_busy {
-                    (
-                        "Searching…",
-                        if self.content_kind == ContentKind::Modpack {
-                            "Asking Modrinth for .mrpack releases.".to_owned()
-                        } else {
-                            "Asking Modrinth and CurseForge in parallel.".to_owned()
-                        },
-                    )
+                    ("Searching…", String::new())
                 } else {
                     (
-                        "Search the whole library",
+                        "Search the library",
                         format!(
-                            "Type a name, paste a project link, or drop a {} file here.",
+                            "Name, link, or drop a {} file.",
                             if self.content_kind == ContentKind::Mod {
                                 "mod"
                             } else {
@@ -9852,9 +9757,8 @@ impl KaelisApp {
                     )
                 };
                 ui.label(egui::RichText::new(title).size(13.0).strong());
-                ui.label(egui::RichText::new(hint).size(10.5).color(MUTED));
-                if loaded > 0 && ui.small_button("Reset filters").clicked() {
-                    request.reset_filters = true;
+                if !hint.is_empty() {
+                    ui.label(egui::RichText::new(hint).size(10.5).color(MUTED));
                 }
             });
             return;
@@ -10866,11 +10770,11 @@ impl KaelisApp {
                         .strong(),
                     );
                     let kind = if online {
-                        "Microsoft · online ready"
+                        "Microsoft · online"
                     } else if signed_in {
-                        "Offline · local only"
+                        "Offline"
                     } else {
-                        "Pick an account below"
+                        "Signed out"
                     };
                     ui.label(
                         egui::RichText::new(kind)
@@ -10916,11 +10820,9 @@ impl KaelisApp {
             });
             if self.accounts.is_empty() {
                 ui.label(
-                    egui::RichText::new(
-                        "No saved identities yet. Add an offline name or sign in below.",
-                    )
-                    .size(10.0)
-                    .color(MUTED),
+                    egui::RichText::new("No accounts yet.")
+                        .size(10.0)
+                        .color(MUTED),
                 );
                 return;
             }
@@ -11565,9 +11467,7 @@ impl KaelisApp {
                         egui::Button::new("Apply to selected instance")
                             .min_size(egui::vec2(200.0, CONTROL_HEIGHT)),
                     )
-                    .on_disabled_hover_text(
-                        "Select an instance on the Overview, Instances, or Content tab first.",
-                    );
+                    .on_disabled_hover_text("Select an instance first.");
                 }
             }
         });
@@ -12577,7 +12477,6 @@ fn build_mod_rows(items: &[ModSearchItem], query: &str) -> Vec<ModRow> {
                 kind: item.kind,
                 match_tokens,
                 relevance: relevance_score(query, item, &search_text),
-                search_text,
             }
         })
         .collect()
@@ -12600,27 +12499,16 @@ fn title_case(value: &str) -> String {
     text
 }
 
-fn visible_mod_indices(
-    items: &[ModSearchItem],
-    rows: &[ModRow],
-    refine: &str,
-    view: ModView,
-) -> Vec<usize> {
-    let refine_tokens = filter_tokens(refine);
+fn visible_mod_indices(items: &[ModSearchItem], rows: &[ModRow], view: ModView) -> Vec<usize> {
     let mut visible = items
         .iter()
         .enumerate()
         .filter_map(|(index, item)| {
-            let row = rows.get(index)?;
-            if (item.provider == ModProvider::Modrinth && !view.show_modrinth)
-                || (item.provider == ModProvider::CurseForge && !view.show_curseforge)
-            {
+            if rows.get(index).is_none() {
                 return None;
             }
-            if !refine_tokens.is_empty()
-                && !refine_tokens
-                    .iter()
-                    .all(|token| row.search_text.contains(token.as_str()))
+            if (item.provider == ModProvider::Modrinth && !view.show_modrinth)
+                || (item.provider == ModProvider::CurseForge && !view.show_curseforge)
             {
                 return None;
             }
@@ -13840,11 +13728,6 @@ fn content_stat_card(ui: &mut egui::Ui, kind: ContentKind, count: usize) -> bool
                 .color(kind_color(kind)),
         );
         ui.label(egui::RichText::new(count.to_string()).size(20.0).strong());
-        ui.label(
-            egui::RichText::new("open in Content")
-                .size(9.0)
-                .color(MUTED),
-        );
     });
     card.response
         .interact(egui::Sense::click())
@@ -13878,9 +13761,6 @@ fn account_summary_card(ui: &mut egui::Ui, name: &str, kind: &str) -> bool {
 fn release_summary_card(ui: &mut egui::Ui, latest: &str) {
     KaelisApp::glass_frame().show(ui, |ui| {
         ui.set_min_width(ui.available_width());
-        // Sits beside the account card, whose action button makes it taller.
-        // Matching the inner height keeps the two bottoms on one line.
-        ui.set_min_height(71.0);
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.label(
             egui::RichText::new("LATEST RELEASE")
@@ -13889,11 +13769,6 @@ fn release_summary_card(ui: &mut egui::Ui, latest: &str) {
                 .color(MUTED),
         );
         ui.label(egui::RichText::new(latest).size(15.0).strong());
-        ui.label(
-            egui::RichText::new("Official Mojang version manifest")
-                .size(9.5)
-                .color(MUTED),
-        );
     });
 }
 
@@ -14736,17 +14611,9 @@ mod tests {
         assert_eq!(rows[1].relevance, 7);
         assert_eq!(rows[2].relevance, 0);
 
-        // The refine text is the only filter left: everything shows without it.
-        let all = visible_mod_indices(&items, &rows, "", test_view(ModSort::Relevance, true, true));
+        // Both catalogues enabled: every result with a row is listed.
+        let all = visible_mod_indices(&items, &rows, test_view(ModSort::Relevance, true, true));
         assert_eq!(all.len(), 3);
-
-        let refined = visible_mod_indices(
-            &items,
-            &rows,
-            "extra",
-            test_view(ModSort::Relevance, true, true),
-        );
-        assert_eq!(refined, vec![0]);
     }
 
     #[test]
@@ -14910,21 +14777,11 @@ mod tests {
         ];
         let rows = build_mod_rows(&items, "");
         assert_eq!(
-            visible_mod_indices(
-                &items,
-                &rows,
-                "",
-                test_view(ModSort::Downloads, true, false)
-            ),
+            visible_mod_indices(&items, &rows, test_view(ModSort::Downloads, true, false)),
             vec![0]
         );
         assert_eq!(
-            visible_mod_indices(
-                &items,
-                &rows,
-                "",
-                test_view(ModSort::Downloads, false, true)
-            ),
+            visible_mod_indices(&items, &rows, test_view(ModSort::Downloads, false, true)),
             vec![1]
         );
     }
@@ -14941,7 +14798,7 @@ mod tests {
         ];
         let rows = build_mod_rows(&items, "");
         for sort in [ModSort::Relevance, ModSort::Downloads, ModSort::Name] {
-            let visible = visible_mod_indices(&items, &rows, "", test_view(sort, true, true));
+            let visible = visible_mod_indices(&items, &rows, test_view(sort, true, true));
             assert_eq!(visible, vec![3, 2, 1, 0], "{sort:?}");
         }
     }

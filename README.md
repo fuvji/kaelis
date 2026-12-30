@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.17-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.18-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -165,6 +165,28 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.18
+
+- **A new look.** The logo is now an aurora crystal shard, regenerated for the
+  app icon, installer, README, social card and every site asset. The product
+  page is rebuilt around in-game scenes, a developer card (fuvji · epufk) and
+  the measured numbers, with the benchmark lab and checksums kept.
+- **A smaller window.** Kaelis opens at 960×600 instead of 1080×700 (minimum
+  720×300), with a 164 pt sidebar (50 pt rail) and tighter margins, so most of
+  a 1366×768 screen stays free.
+- **Calmer chrome.** The brand plate above the menu bar is gone, and the
+  "Filter these results" bar in Content is removed. Sort now lives in the
+  Options row next to the search field.
+- **Faster first frame.** The launcher reads its settings file once per start
+  instead of twice, and the mod search debounce drops from 200 ms to 120 ms.
+- **Shorter copy.** Labels, hints and account rows are trimmed to short lines.
+- **Fresh captures.** All seven app screenshots on the site come from the
+  0.4.18 build, so the gallery shows the compact window and the crystal mark.
+- **Local bench, same host.** The 0.4.18 MinGW GNU build (Rust 1.100, 5 runs)
+  measured 67 ms CLI, 169 ms empty window, 164 ms with 200 jars, 12.9/14.6 MB
+  working set, 90.1/90.8 MB private and 0.00% idle CPU. That is a separate
+  toolchain from the 0.4.15 MSVC row; no speedup is claimed.
 
 ## What's new in 0.4.17
 

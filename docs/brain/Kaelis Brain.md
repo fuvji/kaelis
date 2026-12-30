@@ -3,14 +3,14 @@ type: index
 summary: Index of Kaelis architecture, release, benchmark, web, decision, roadmap and current-state notes.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-29
+last_touched: 2026-12-29
 title: Kaelis Brain
 tags:
   - kaelis
   - index
   - project
 status: active
-updated: 2026-11-29
+updated: 2026-12-29
 ---
 
 # Kaelis Brain
@@ -36,16 +36,21 @@ copy it into Obsidian with
 
 ## Current snapshot
 
-- Latest published release: **v0.4.17** (2026-12-12), tag `a02b1dd` at
-  `a02b1dd`. Release run `48935826662` succeeded; all seven assets passed
-  `sha256sum -c` and the EXE reports 0.4.17.
-- Workspace: **0.4.17** — Content streams each catalogue as it answers, a
-  completed scan is cached per instance, snapshots are off in the CLI and GUI,
-  the instance version is a combo box, and the no-op acrylic request is removed.
-  The switch asks Modrinth for stable releases only, is single-flight, keeps
-  backups until the whole batch commits, and rolls back a failed commit.
-- Product page: https://fuvji.github.io/kaelis/ (0.4.17 copy on main; the
+- Current release: **v0.4.18** (2026-12-29) — see [[Kaelis Current State]]
+  for the tag, run IDs and asset digests.
+- Workspace: **0.4.18** — aurora crystal mark, compact 960×600 default window
+  (minimum 720×300, sidebar 164 pt / rail 50 pt), no brand plate above the menu
+  bar, no "Filter these results" bar (Sort in the Options row), one settings
+  read per start, 120 ms search debounce, shorter in-app copy, and a new
+  Horizon-inspired single-page site with generated in-game scenes, app gallery,
+  benchmark lab, checksums and a fuvji · epufk developer card.
+- Product page: https://fuvji.github.io/kaelis/ (0.4.18 copy on main; the
   release-triggered Pages deploy refreshes the live page and hashes).
+- Private full-source mirror: `fuvji/kaelis-backup` (private repository, full
+  history and tags). The public `fuvji/kaelis` stays public because Releases and
+  Pages serve the site and binaries.
+- Standing rule: every finished change is committed, released, verified on the
+  live page and mirrored to the private backup.
 - Local Windows build: 16,638,464 B (Rust 1.100, 0.4.15). Published Rust 1.89
   EXE: 17,188,864 B, 4,608 B above 0.4.16; no size reduction is claimed.
 - `tools/bench.ps1`, five runs, 2026-12-11, final local build: 60 ms CLI (p95

@@ -1,13 +1,13 @@
 {
-  "name": "Kaelis — Minecraft launcher",
+  "name": "Kaelis — Minecraft, at full speed",
   "short_name": "Kaelis",
-  "description": "A native Rust Minecraft launcher that opens in 297 ms and idles at 0.00% CPU. Instances, mods, and modpacks in one workspace.",
+  "description": "A tiny native Rust Minecraft launcher. Opens in 297 ms, idles at 18.9 MB and 0.00% CPU (0.4.6 bench-lite). Instances, mods and modpacks in one window.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#08090b",
-  "theme_color": "#08090b",
+  "background_color": "#07080b",
+  "theme_color": "#07080b",
   "categories": ["games", "utilities"],
   "lang": "en",
   "dir": "ltr",
@@ -32,6 +32,13 @@
     }
   ],
   "screenshots": [
+    {
+      "src": "assets/scene-hero.jpg",
+      "sizes": "1392x752",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Aurora valley"
+    },
     {
       "src": "assets/app-overview.png",
       "sizes": "1080x700",

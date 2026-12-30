@@ -6,32 +6,40 @@
 #          site/assets/kaelis-mark.png (512 px), the 192/512 PWA icons, a 180 px
 #          touch icon, and the 1200x630 social card.
 #
-# The mark is a folded launch dart: a right-pointing arrowhead with a V notch
-# at its back and a hairline seam between two planes. It is drawn on a fully
-# transparent canvas in the product accent, with a lighter upper plane. Keep
-# these points in sync with mark.rs and the site SVG.
+# The mark is an aurora crystal shard: six flat facets around one ridge, drawn
+# on a fully transparent canvas with no plate. Keep these points in sync with
+# crates/kaelis-gui/src/mark.rs and site/assets/kaelis-mark.svg.
 
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-$accent = [System.Drawing.Color]::FromArgb(255, 61, 130, 246)
-$planeLight = [System.Drawing.Color]::FromArgb(255, 112, 165, 255)
-$planeDark = [System.Drawing.Color]::FromArgb(255, 46, 112, 232)
+$accent = [System.Drawing.Color]::FromArgb(255, 104, 160, 255)
+$iceLight = [System.Drawing.Color]::FromArgb(255, 196, 228, 255)
+$ice = [System.Drawing.Color]::FromArgb(255, 140, 196, 255)
+$blue = [System.Drawing.Color]::FromArgb(255, 104, 160, 255)
+$teal = [System.Drawing.Color]::FromArgb(255, 95, 224, 207)
+$deep = [System.Drawing.Color]::FromArgb(255, 58, 108, 236)
+$violet = [System.Drawing.Color]::FromArgb(255, 166, 140, 250)
 
-# Dart and fold in the 128 px design grid.
-$tailTop = @(12.8, 17.92)
-$nose = @(115.2, 64.0)
-$tailBottom = @(12.8, 110.08)
-$notchX = 38.4
-# The seam opens at the back notch and tapers to the nose, so the point stays
-# sharp and the 16 px silhouette stays solid.
-$seam = 2.688
+# Crystal outline and ridge in the 128 px design grid.
+$crown = @(64.0, 4.0)
+$right = @(100.0, 32.0)
+$rightLow = @(106.0, 72.0)
+$tip = @(54.0, 124.0)
+$leftLow = @(22.0, 88.0)
+$left = @(30.0, 42.0)
+$ridgeHigh = @(66.0, 46.0)
+$ridgeLow = @(58.0, 88.0)
 
 $facets = @(
-    @($tailTop, $nose, @($notchX, (64.0 - $seam / 2))),
-    @(@($notchX, (64.0 + $seam / 2)), $nose, $tailBottom)
+    @($crown, $right, $ridgeHigh),
+    @($crown, $ridgeHigh, $left),
+    @($right, $rightLow, $ridgeLow, $ridgeHigh),
+    @($left, $ridgeHigh, $ridgeLow, $leftLow),
+    @($rightLow, $tip, $ridgeLow),
+    @($leftLow, $ridgeLow, $tip)
 )
-$facetColors = @($planeLight, $planeDark)
+$facetColors = @($iceLight, $ice, $blue, $teal, $deep, $violet)
 
 function New-MarkBitmap([int]$size) {
     $bitmap = New-Object System.Drawing.Bitmap $size, $size
@@ -42,11 +50,9 @@ function New-MarkBitmap([int]$size) {
 
     for ($index = 0; $index -lt $facets.Count; $index++) {
         $facet = $facets[$index]
-        $points = [System.Drawing.PointF[]]@(
-            (New-Object System.Drawing.PointF ([single]($facet[0][0] * $k)), ([single]($facet[0][1] * $k))),
-            (New-Object System.Drawing.PointF ([single]($facet[1][0] * $k)), ([single]($facet[1][1] * $k))),
-            (New-Object System.Drawing.PointF ([single]($facet[2][0] * $k)), ([single]($facet[2][1] * $k)))
-        )
+        $points = [System.Drawing.PointF[]]($facet | ForEach-Object {
+            New-Object System.Drawing.PointF ([single]($_[0] * $k)), ([single]($_[1] * $k))
+        })
         $brush = New-Object System.Drawing.SolidBrush $facetColors[$index]
         $graphics.FillPolygon($brush, $points)
         $brush.Dispose()
@@ -190,7 +196,7 @@ function Save-SocialCard([string]$path) {
     $accentBrush = New-Object System.Drawing.SolidBrush $accent
 
     $graphics.DrawString('Kaelis', $titleFont, $titleBrush, 320, 224)
-    $graphics.DrawString('Minecraft, composed.', $taglineFont, $mutedBrush, 324, 350)
+    $graphics.DrawString('Minecraft, at full speed.', $taglineFont, $mutedBrush, 324, 350)
     $graphics.FillRectangle($accentBrush, 324, 414, 56, 4)
     $graphics.DrawString('Native launcher for Windows, macOS, and Linux', $detailFont, $mutedBrush, 324, 446)
 

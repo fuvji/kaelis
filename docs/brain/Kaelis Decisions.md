@@ -3,20 +3,20 @@ type: reference
 summary: Durable Kaelis choices about versioning, performance claims, distribution and web.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-29
+last_touched: 2026-12-29
 title: Kaelis Decisions
 tags:
   - kaelis
   - decisions
 status: active
-updated: 2026-11-29
+updated: 2026-12-29
 ---
 
 # Kaelis Decisions
 
 ## Version line
 
-- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.17 is the current release.
+- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.18 is the current release.
 - 0.5.0 and 0.6.0 tags/releases remain published as history; do not delete them.
 - A version bump needs launcher code. A web-only or brain-only pass does not
   invent one.
@@ -40,6 +40,15 @@ updated: 2026-11-29
   Content tab, the failure bound is six seconds, and a completed scan is cached
   per instance. Snapshots default to off and the editor version is a combo box.
   Do not describe these as benchmark wins until `tools/bench.ps1` says so.
+
+- 0.4.18 is a compactness and identity release: the aurora crystal mark, a
+  960×600 default window (minimum 720×300), no brand plate above the menu bar,
+  no "Filter these results" bar (Sort moved into Options), one settings read per
+  start, a 120 ms search debounce and a new single-page site with generated
+  in-game scenes and a fuvji · epufk developer card. No new speed or size claim:
+  no local Rust linker was available, so CI is the compile/test gate.
+- The developer is **fuvji** on GitHub and **epufk** in the modding scene; the
+  site names both on the developer card and in the JSON-LD `Person` node.
 
 ## Performance claims
 
@@ -133,7 +142,8 @@ updated: 2026-11-29
 
 - No ad network; GitHub Sponsors only, labelled.
 - Single inline document; no font/framework/CDN dependency.
-- Rounded web geometry, transform-only aurora, static grain, reduced motion.
+- Rounded web geometry, scene-image hero, reduced motion, no fixed background
+  layer or third-party request. No unmeasured "fastest" or "lightest" claim.
   The native Windows border and visible frame are removed. Windows 11 keeps
   the DWM rounded-corner preference; Windows 10 falls back to a DPI-scaled
   `SetWindowRgn` region, refreshed on resize and removed while maximized.

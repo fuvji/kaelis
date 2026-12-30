@@ -1728,8 +1728,13 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
     });
     drop(retire);
     let handle = runtime.handle().clone();
+    // One settings read serves the window size and the app; the constructor
+    // takes the same value instead of parsing the file a second time in front
+    // of the first frame.
+    let launcher_settings = kaelis_api::load_settings();
     // Capture runs may ask for a larger stage so the marketing stills stay
-    // crisp; the shipping default still fits a 1366×768 laptop.
+    // crisp; the shipping default is the compact window that leaves room on a
+    // 1366×768 laptop.
     let window_size = if std::env::var_os("KAELIS_SCREENSHOT").is_some() {
         match (
             std::env::var("KAELIS_SCREENSHOT_WIDTH")
@@ -1746,7 +1751,7 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
         // The size the user last settled on. Values outside the window's own
         // minimum, or absurd enough to come from a corrupt file, fall back to
         // the default instead of opening a sliver or an off-screen panel.
-        restored_window_size(kaelis_api::load_settings().window_size)
+        restored_window_size(launcher_settings.window_size)
     };
     // The app creator is consumed by a backend that fails before the window
     // exists, so the handoff server and sweeper wait in slots that only the
@@ -1764,6 +1769,7 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
         let sweeper = std::sync::Arc::clone(&sweeper);
         let client = client.clone();
         let handle = handle.clone();
+        let launcher_settings = launcher_settings.clone();
         match eframe::run_native(
             kaelis_core::brand::LAUNCHER_NAME,
             options,
@@ -1781,6 +1787,7 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
                     handle,
                     sweeper,
                     handoff,
+                    launcher_settings,
                     start_hidden,
                 )))
             }),
@@ -1828,22 +1835,25 @@ fn renderer_attempts(requested: Option<&str>) -> Vec<(eframe::Renderer, &'static
 /// The height is what is left once the fixed chrome is removed: the header
 /// strip, the footer, the central margins, and the 220 pt floor the Content
 /// browse body sets for its two panes. Every page body outside that floor
-/// scrolls, so nothing has to grow to fit — the old 520 pt floor was inherited
-/// from the first-launch guess and only stopped the window being made short.
-const MIN_WINDOW_SIZE: [f32; 2] = [760.0, 320.0];
+/// scrolls, so nothing has to grow to fit.
+const MIN_WINDOW_SIZE: [f32; 2] = [720.0, 300.0];
+
+/// The inner size a first launch opens at: compact enough to leave most of a
+/// 1366×768 screen free, large enough for the five tabs, the overview cards and
+/// one list pane without scrolling sideways.
+const DEFAULT_WINDOW_SIZE: [f32; 2] = [960.0, 600.0];
 
 /// The inner size to open the window at.
 ///
 /// Only a plausible saved size is restored: below the window's own minimum, or
-/// large enough to be a corrupt value, the default that fits a 1366×768 laptop
-/// is used instead. `[0.0, 0.0]` means "never resized", so a first launch is
-/// never a guess.
+/// large enough to be a corrupt value, the default is used instead. `[0.0, 0.0]`
+/// means "never resized", so a first launch is never a guess.
 fn restored_window_size(saved: [f32; 2]) -> [f32; 2] {
     let [min_width, min_height] = MIN_WINDOW_SIZE;
     if (min_width..=8192.0).contains(&saved[0]) && (min_height..=8192.0).contains(&saved[1]) {
         saved
     } else {
-        [1080.0, 700.0]
+        DEFAULT_WINDOW_SIZE
     }
 }
 
@@ -1864,8 +1874,8 @@ fn native_options(
             // but the shell reads it for the taskbar button and Alt+Tab. It is
             // also the prefix `platform::main_window` looks for.
             .with_title(kaelis_core::brand::LAUNCHER_NAME)
-            // Fits a 1366×768 laptop with the taskbar visible; eframe restores
-            // the last size and position once the window has been moved.
+            // Compact default that leaves most of a 1366×768 laptop free;
+            // eframe restores the last size and position once moved.
             .with_inner_size(window_size)
             .with_min_inner_size(MIN_WINDOW_SIZE)
             // The launcher draws its own header strip, drag handle, and window
@@ -1930,8 +1940,8 @@ fn fail(message: String) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{
-        Action, MAX_REDIRECTS, MIN_WINDOW_SIZE, parse_args, redirect_chain_is_allowed,
-        renderer_attempts, restored_window_size,
+        Action, DEFAULT_WINDOW_SIZE, MAX_REDIRECTS, MIN_WINDOW_SIZE, parse_args,
+        redirect_chain_is_allowed, renderer_attempts, restored_window_size,
     };
     use reqwest::Url;
 
@@ -1948,13 +1958,14 @@ mod tests {
             restored_window_size([900.0, MIN_WINDOW_SIZE[1]]),
             [900.0, MIN_WINDOW_SIZE[1]]
         );
-        // Never resized: the default that fits a 1366×768 laptop.
-        assert_eq!(restored_window_size([0.0, 0.0]), [1080.0, 700.0]);
+        // Never resized: the compact default.
+        assert_eq!(restored_window_size([0.0, 0.0]), DEFAULT_WINDOW_SIZE);
+        assert_eq!(DEFAULT_WINDOW_SIZE, [960.0, 600.0]);
         // Below the window's own minimum, or nonsense from a corrupt file.
-        assert_eq!(restored_window_size([320.0, 200.0]), [1080.0, 700.0]);
-        assert_eq!(restored_window_size([900.0, 200.0]), [1080.0, 700.0]);
-        assert_eq!(restored_window_size([99_999.0, 10.0]), [1080.0, 700.0]);
-        assert_eq!(restored_window_size([f32::NAN, 900.0]), [1080.0, 700.0]);
+        assert_eq!(restored_window_size([320.0, 200.0]), DEFAULT_WINDOW_SIZE);
+        assert_eq!(restored_window_size([900.0, 200.0]), DEFAULT_WINDOW_SIZE);
+        assert_eq!(restored_window_size([99_999.0, 10.0]), DEFAULT_WINDOW_SIZE);
+        assert_eq!(restored_window_size([f32::NAN, 900.0]), DEFAULT_WINDOW_SIZE);
     }
 
     #[test]
