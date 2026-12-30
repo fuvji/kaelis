@@ -25,6 +25,9 @@ The 0.4.19 page keeps the 0.4.18 structure with the 14-facet aurora crystal mark
 (header and footer inline SVG, favicon, PWA icons, touch icon, social card), fresh app
 captures from the 0.4.19 build (status bar `Kaelis 0.4.19`) and the rebuilt
 26 s film with poster and captions. Copy names Above normal game priority.
+`tools/check-mark.ps1` (CI "Site assets" job) compares the polygons in the
+standalone SVG and both inline SVGs with `mark.rs` and the asset generator, so
+the header, footer, icon and app cannot drift apart.
 
 - Sticky blurred header: crystal mark + wordmark, section links, GitHub icon
   button, Download pill. Below 760 px the links swap to one native `<details>`

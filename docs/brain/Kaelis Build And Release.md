@@ -3,14 +3,14 @@ type: reference
 summary: How to verify, version, tag, package, publish and sync Kaelis.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-29
+last_touched: 2026-12-30
 title: Kaelis Build And Release
 tags:
   - kaelis
   - release
   - build
 status: active
-updated: 2026-11-29
+updated: 2026-12-30
 ---
 
 # Kaelis Build And Release
@@ -22,16 +22,22 @@ cargo fmt --all --check
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo build --release -p kaelis-launcher
+powershell -NoProfile -File tools/check-mark.ps1
 ```
+
+`tools/check-mark.ps1` compares the 14 mark facets (points and fill colours)
+across `crates/kaelis-gui/src/mark.rs` (canonical), `tools/make-brand-assets.ps1`,
+`site/assets/kaelis-mark.svg` and both inline SVGs in `site/index.html`. The CI
+"Site assets" job runs it with `pwsh`, so a drifted copy fails the push.
 
 Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
 `libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`.
 
-> [!warning] This Windows host
-> No Rust toolchain is installed here: `cargo`, `rustc`, `rustup`, `~/.cargo`
-> and the MSVC Build Tools are all absent, so not even `cargo fmt` can run. GitHub
-> CI is the compile, lint and test gate. Do not call a local build green when
-> nothing was compiled.
+> [!warning] The compile gate
+> This Windows host runs rustc 1.100.1 GNU with a portable MinGW-w64 tree in
+> the temp folder (not part of the repo). GitHub CI, pinned to Rust 1.89.0, is
+> still the independent compile, lint and test gate and the only source of
+> published binaries. Do not call a local build green when nothing was compiled.
 
 ## Version contract
 
@@ -40,8 +46,8 @@ Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
 - `README.md` must carry `## What's new in <version>`; the release job lifts that
   exact section into the GitHub release body.
 - `CHANGELOG.md` carries the durable history.
-- Current line: **0.4.x**. Released: **0.4.13**. Next bump only when launcher
-  code changes; a web-only or brain-only pass invents no version.
+- Current line: **0.4.x**. Released: **0.4.19**. Next bump only when launcher
+  code changes; a web-only, CI-only or brain-only pass invents no version.
 
 ## Release flow
 

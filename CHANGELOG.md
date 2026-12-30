@@ -2,6 +2,14 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## Unreleased
+
+- **Mark drift check.** `tools/check-mark.ps1` reads the 14 facets from
+  `crates/kaelis-gui/src/mark.rs` (canonical), `tools/make-brand-assets.ps1`,
+  `site/assets/kaelis-mark.svg` and both inline SVGs in `site/index.html`, then
+  compares every point, order and fill colour. The CI "Site assets" job runs
+  it, so a copy that drifts fails the push before it reaches a release.
+
 ## 0.4.19
 
 - **Richer aurora crystal.** `mark.rs`, `tools/make-brand-assets.ps1` and

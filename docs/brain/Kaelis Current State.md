@@ -43,6 +43,12 @@ updated: 2026-12-30
   `assets/kaelis-mark.png`
   (1024 px), `assets/kaelis.ico` (9 sizes), `site/assets/kaelis-mark-192.png`,
   `kaelis-mark-512.png`, `kaelis-touch.png`, `og-kaelis.jpg` (1200×630).
+- **Mark drift check.** `tools/check-mark.ps1` parses the 14 facets (points and
+  fill colours, in order) from `mark.rs` (canonical), `make-brand-assets.ps1`,
+  `site/assets/kaelis-mark.svg` and both inline SVGs in `site/index.html`, then
+  compares every facet. It needs no Rust build; the CI "Site assets" job runs
+  `pwsh -NoProfile -File tools/check-mark.ps1` after the version check. A
+  changed point, order, facet count or colour fails the push.
 - **Above normal priority.** `crates/kaelis-api/src/power.rs` promotes a
   launched JVM with one `SetPriorityClass(ABOVE_NORMAL_PRIORITY_CLASS)` call.
   `PriorityClass` is now `AboveNormal | Unchanged`; the Realtime and High paths

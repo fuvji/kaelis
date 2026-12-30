@@ -122,6 +122,12 @@ jobs:
           grep -q "^## $version$" CHANGELOG.md
           echo "version $version is consistent"
 
+      # The in-app mark, the asset generator, the standalone SVG and both
+      # inline site SVGs must paint the same 14 polygons and colours. This
+      # catches a copy that drifts before it reaches a release.
+      - name: Check mark facets match
+        run: pwsh -NoProfile -File tools/check-mark.ps1
+
       # Every relative href/src on the page must resolve inside site/: a 404 on
       # the download or checksum link is a release bug, not a cosmetic one.
       - name: Check local links resolve
