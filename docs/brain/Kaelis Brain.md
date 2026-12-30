@@ -55,8 +55,7 @@ copy it into Obsidian with
 - Standing rule: every finished change is committed, released, verified on the
   live page and mirrored to the private backup.
 - Local Windows build: 17,381,888 B (Rust 1.100, MinGW GNU, 0.4.19). Published
-  Rust 1.89 EXE: recorded in [[Kaelis Current State]]; no size reduction is
-  claimed.
+  Rust 1.89 EXE: 17,193,984 B; no size reduction is claimed.
 - `tools/bench.ps1`, five runs, 2026-12-29, local 0.4.18 MinGW GNU build: 67 ms
   CLI (p95 89 ms), 169 ms empty window, 164 ms with 200 jars, 12.9/14.6 MB
   working set, 90.1/90.8 MB private, 0.00 % idle. Separate toolchain from the

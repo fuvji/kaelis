@@ -62,9 +62,31 @@ updated: 2026-12-30
     the scene.
   - `cargo build --release -p kaelis-launcher`: pass, 17,381,888 B local binary.
 
-### Release record (fill after tag)
+### Release record (released)
 
-- Tag `v0.4.19`, CI run, release run, asset digests and site hydration: pending.
+- Tag `v0.4.19` (lightweight) on `09af308`, pushed 2026-12-30 (10:25Z).
+- CI run `52728423973` (Site assets, Windows, Ubuntu, macOS-15-intel):
+  success, 10:24:58Z. The docs-only commit `4e9c2d4` run `52724351545` failed
+  only because its macOS-15-intel job was cancelled at the 15-minute mark;
+  Ubuntu, Windows and Site assets passed.
+- Release run `52730432189` (Linux 10:30:57Z, Windows 10:35:35Z, macOS
+  11:01:47Z, Publish 11:02:18Z): success. GitHub Release "Kaelis v0.4.19"
+  published 2026-12-30T11:02:14Z. All seven artifacts matched the release
+  SHA256SUMS on a fresh download.
+- Assets: EXE 17,193,984 B `1d0b0a5c…`, setup 6,050,744 B `7877f4e0…`, DMG
+  17,721,707 B `82ebd2f1…`, macOS ZIP 15,606,872 B `02fe48de…`, deb 8,444,454 B
+  `1c8a8618…`, AppImage 11,164,152 B `e69633a5…`, tar.gz 11,145,758 B
+  `237031f2…`, KAELIS-LINKS.txt 16,720 B `34ef3efe…`, SHA256SUMS.txt 615 B
+  `63ad650a…`.
+- `tools/hydrate-site.ps1` hydrated two display sizes (DMG 16.9 MB, macOS ZIP
+  14.9 MB) and all seven hashes; `site/downloads/SHA256SUMS.txt` matches the
+  release copy.
+- Local Windows install: `Kaelis-Setup.exe /S` installed `Kaelis.exe` with the
+  release hash `1d0b0a5c…`, rewrote the Desktop and Start menu shortcuts, and
+  set registry `DisplayVersion` 0.4.19. Extracted icons from the pinned,
+  Desktop and Start menu shortcuts, `Kaelis.exe` and `Uninstall.exe` all show
+  the 14-facet mark. `SHChangeNotify` was sent and the pinned shortcut was
+  rewritten; this host has no `ie4uinit.exe`.
 
 ## 0.4.18
 
@@ -150,8 +172,9 @@ updated: 2026-12-30
 - Post-release commits `ac478cb` and `4985a0e` deployed to Pages; the GitHub
   Release body was re-synced from README "What's new in 0.4.18". CI run
   `52720312868` was cancelled when `4985a0e` superseded it. CI run `52722350018`
-  (for `4985a0e`) passed Site assets, Ubuntu and Windows verify; the
-  macOS-15-intel verify job was still in progress at 09:45Z — check its result.
+  (for `4985a0e`) passed Site assets, Ubuntu and Windows verify; its
+  macOS-15-intel job was later cancelled at the 15-minute mark; the 0.4.19 run
+  `52728423973` passed all four jobs.
 - Private mirror `fuvji/kaelis-backup` (private) re-mirrored after the release
   record commit.
 
