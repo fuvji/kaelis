@@ -39,7 +39,8 @@ updated: 2026-12-30
   mint and ice core, and violet and indigo toward the tip, still on a
   transparent canvas with no plate. `tools/make-brand-assets.ps1` and
   `site/assets/kaelis-mark.svg` hold the same 16 points and 14 polygons; the
-  inline SVG in `site/index.html` copies them. Regenerated: `assets/kaelis-mark.png`
+  header and footer inline SVGs in `site/index.html` copy them. Regenerated:
+  `assets/kaelis-mark.png`
   (1024 px), `assets/kaelis.ico` (9 sizes), `site/assets/kaelis-mark-192.png`,
   `kaelis-mark-512.png`, `kaelis-touch.png`, `og-kaelis.jpg` (1200×630).
 - **Above normal priority.** `crates/kaelis-api/src/power.rs` promotes a
@@ -87,6 +88,13 @@ updated: 2026-12-30
   Desktop and Start menu shortcuts, `Kaelis.exe` and `Uninstall.exe` all show
   the 14-facet mark. `SHChangeNotify` was sent and the pinned shortcut was
   rewritten; this host has no `ie4uinit.exe`.
+- Post-release audit fixes: the page footer SVG still held the old six-facet
+  block and now repeats the 14-facet mark (header and footer match
+  `kaelis-mark.svg`); the priority wording in README, site FAQ, `power.rs` and
+  `launch.rs` says Above normal is "less likely to starve" the shell, audio or
+  input than Realtime or High; the in-game heading reads "The game gets a
+  clear lead"; `CHANGELOG.md` names the site footer. The GitHub Release body was
+  re-synced from README "What's new in 0.4.19".
 
 ## 0.4.18
 
@@ -200,8 +208,7 @@ updated: 2026-12-30
   blobs, vault graph or grain layer in 0.4.18.
 - Smart picker and direct rows cover Windows EXE/setup, macOS DMG/ZIP and Linux
   `.deb`/AppImage/`tar.gz`. No Windows ZIP.
-- The committed size/hash fallbacks hold the hydrated v0.4.18 digests until
-  the v0.4.19 release is hydrated.
+- The committed size/hash fallbacks hold the hydrated v0.4.19 digests.
 - Six real Minecraft screenshots from minecraft.net replaced the generated
   scenes; the gallery credits Mojang Studios.
 - The 26 s film, poster and captions were rebuilt from the new captures and the

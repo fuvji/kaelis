@@ -8,9 +8,9 @@
 //!   spawn to `ABOVE_NORMAL_PRIORITY_CLASS` and stays there for its whole life,
 //!   so mod loading, chunk generation, and rendering are scheduled ahead of
 //!   ordinary work even when the game is not the foreground window. Above
-//!   normal keeps the game ahead of other apps without taking CPU from the
-//!   shell, audio, or input threads the way Realtime or High can. The launcher
-//!   never asks for the realtime class and needs no privilege for this one.
+//!   normal is less likely to starve the shell, audio, or input threads than
+//!   Realtime or High. The launcher never asks for the realtime class and
+//!   needs no privilege for this one.
 //! * **EcoQoS.** Windows may park a background process on efficiency cores at
 //!   a reduced clock even at above-normal priority. A launched game is explicitly
 //!   opted out of execution-speed throttling, so a backgrounded or full-screen

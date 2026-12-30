@@ -171,12 +171,13 @@ the OS credential store; the access token stays in zeroising memory.
 - **A richer aurora crystal.** The mark is now a 14-facet crystal: ice and sky
   on the crown, Kaelis blue and aurora teal on the shoulders, a bright mint and
   ice core, and violet and indigo toward the tip. It is regenerated for the app
-  icon, installer, README, social card, every site icon and the rebuilt film.
+  icon, installer, README, social card, every site mark (header, footer, icons)
+  and the rebuilt film.
 - **Calmer game priority.** A launched JVM is now promoted to Above normal
   priority instead of Realtime and High. The game stays ahead of ordinary
-  desktop work without taking CPU from the shell, audio, or input. The EcoQoS
-  opt-out and the 0.5 ms scheduler tick stay. No new speed claim: this was not
-  benchmarked.
+  desktop work and is less likely to starve the shell, audio or input than a
+  Realtime or High process. The EcoQoS opt-out and the 0.5 ms scheduler tick
+  stay. No new speed claim: this was not benchmarked.
 - **Fresh captures and film.** The seven site app screenshots and the 26 s film
   were re-taken from the 0.4.19 build with the new mark.
 

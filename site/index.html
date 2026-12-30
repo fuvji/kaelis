@@ -896,7 +896,7 @@
         </figure>
         <div class="split-copy">
           <span class="kicker">In game</span>
-          <h2>The game gets <em>the whole machine</em>.</h2>
+          <h2>The game gets a <em>clear lead</em>.</h2>
           <p>Applied at spawn, held for the whole session, released on exit.</p>
           <ul class="ticks">
             <li>Above normal priority, with no realtime class.</li>
@@ -1401,7 +1401,7 @@
         </details>
         <details>
           <summary>Does game priority hurt the rest of the desktop?</summary>
-          <p>No. The game is promoted to Above normal, one step above ordinary apps. Kaelis leaves Realtime and High alone, so the shell, audio and input never wait behind the game. The class belongs to the game process, not its threads, and Kaelis keeps no hook, timer or watchdog on it.</p>
+          <p>Rarely. The game is promoted to Above normal, one step above ordinary apps. Kaelis leaves Realtime and High alone, so the shell, audio and input are less likely to wait behind the game than under those classes. The class belongs to the game process, not its threads, and Kaelis keeps no hook, timer or watchdog on it.</p>
         </details>
       </div>
     </section>
@@ -1414,12 +1414,20 @@
       <div class="foot-brand">
         <a class="brand" href="#top" aria-label="Kaelis home">
           <svg class="mark" viewBox="0 0 128 128" aria-hidden="true">
-            <polygon points="64,4 100,32 66,46" fill="#c4e4ff"/>
-            <polygon points="64,4 66,46 30,42" fill="#8cc4ff"/>
-            <polygon points="100,32 106,72 58,88 66,46" fill="#68a0ff"/>
-            <polygon points="30,42 66,46 58,88 22,88" fill="#5fe0cf"/>
-            <polygon points="106,72 54,124 58,88" fill="#3a6cec"/>
-            <polygon points="22,88 58,88 54,124" fill="#a68cfa"/>
+            <polygon points="62,4 36,24 42,32 62,16" fill="#e8f2ff"/>
+            <polygon points="62,4 62,16 82,30 94,22" fill="#c2d7ff"/>
+            <polygon points="62,16 42,32 58,46" fill="#f4f8ff"/>
+            <polygon points="62,16 58,46 82,30" fill="#a9c9ff"/>
+            <polygon points="36,24 20,58 42,32" fill="#8ff0e1"/>
+            <polygon points="42,32 20,58 40,74 58,50 58,46" fill="#55dccb"/>
+            <polygon points="94,22 106,56 82,30" fill="#9dbdff"/>
+            <polygon points="82,30 106,56 74,68 58,50 58,46" fill="#7098ff"/>
+            <polygon points="58,50 74,68 56,98" fill="#e8f4ff"/>
+            <polygon points="58,50 56,98 40,74" fill="#b8fff3"/>
+            <polygon points="20,58 26,96 40,74" fill="#2fb3a6"/>
+            <polygon points="40,74 26,96 58,124 56,98" fill="#a188ff"/>
+            <polygon points="106,56 96,88 74,68" fill="#4a68ee"/>
+            <polygon points="74,68 96,88 58,124 56,98" fill="#3446c4"/>
           </svg>
           <span>Kaelis</span>
         </a>

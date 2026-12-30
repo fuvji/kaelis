@@ -22,7 +22,7 @@ artifact row is a direct link when scripting is off.
 ## 0.4.19 structure
 
 The 0.4.19 page keeps the 0.4.18 structure with the 14-facet aurora crystal mark
-(header inline SVG, favicon, PWA icons, touch icon, social card), fresh app
+(header and footer inline SVG, favicon, PWA icons, touch icon, social card), fresh app
 captures from the 0.4.19 build (status bar `Kaelis 0.4.19`) and the rebuilt
 26 s film with poster and captions. Copy names Above normal game priority.
 

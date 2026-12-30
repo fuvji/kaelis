@@ -8,8 +8,8 @@ Every released change, newest first. The product page keeps only the latest.
   `site/assets/kaelis-mark.svg` now share a 14-facet crystal: ice and sky crown,
   Kaelis blue and aurora teal shoulders, a bright mint and ice core, and violet
   and indigo toward the tip, still on a transparent canvas with no plate. The
-  app icon, installer, README mark, PWA icons, touch icon, social card, site
-  header and inline SVG are regenerated from the same points.
+  app icon, installer, README mark, PWA icons, touch icon, social card, and
+  the site header and footer inline SVGs are regenerated from the same points.
 - **Above normal game priority.** `power::promote` now sets
   `ABOVE_NORMAL_PRIORITY_CLASS` in one call instead of trying
   `REALTIME_PRIORITY_CLASS` and falling back to `HIGH_PRIORITY_CLASS`. The game
