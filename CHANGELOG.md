@@ -8,7 +8,8 @@ Every released change, newest first. The product page keeps only the latest.
   fat LTO, one codegen unit, `panic = "abort"` and `strip = "symbols"`. The
   generated `windows-sys` crates keep `opt-level = 1` and 16 codegen units
   through `[profile.release.package.windows-sys]`; the size-tuned single unit
-  stalled rustc 1.100.1 on Windows. No code, UI or behavior change. Published
+  stalled rustc 1.100.1 on the local Windows host. No code, UI or behavior
+  change. Published
   sizes (0.4.20 → 0.4.21): EXE 17,692,672 → **11,369,472 B** (−6,323,200 B,
   −35.7 %; −5,824,512 B and −33.9 % vs 0.4.19's 17,193,984 B), setup 6,276,629
   → 4,570,045 B, DMG 18,399,332 → 12,747,134 B, macOS ZIP 16,374,899 →
@@ -17,9 +18,14 @@ Every released change, newest first. The product page keeps only the latest.
 - **Build note.** CI run `53019998497` built and tested all three platforms
   with the new profile. The local MinGW build stalled on the generated
   `windows-sys` crates before the per-package override existed.
-- **Bench rows** are recorded in `docs/brain/Kaelis Benchmark Protocol.md`
-  and in the 0.4.21 record in `docs/brain/Kaelis Current State.md`; the summary
-  is in the README section above.
+- **Bench, published EXEs, five runs, same host (`tools/bench.ps1`).** CLI
+  median 0.4.19 59.9 ms, 0.4.20 62.0 ms, 0.4.21 62.1 ms (three runs 62.1 / 62.9
+  / 62.2). 200-jar window 138.7 / 145.7 / 150.0 ms (0.4.21 runs 150.0 / 154.0 /
+  472.6); empty window 141.5 / 144.5 / noisy (0.4.21 medians 220.5 / 329.2 /
+  300.4, clean samples 141.5–157.6). Private memory 90.2/90.8, 90.6/90.7,
+  90.4/91.0 MB; idle 0.00 % on all. CLI, memory and idle are flat within noise;
+  0.4.21 window timings were polluted by another build on the host, so no
+  startup claim is made. Full rows: `docs/brain/Kaelis Benchmark Protocol.md`.
 
 ## 0.4.20
 

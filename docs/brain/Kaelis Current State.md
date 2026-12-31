@@ -19,8 +19,8 @@ updated: 2026-12-31
 > dependency set: the release profile uses `opt-level = "z"` with fat LTO, one
 > codegen unit, abort-on-panic and stripped symbols. Published EXE
 > 11,369,472 B, down 6,323,200 B (−35.7 %) from 0.4.20 and 5,824,512 B
-> (−33.9 %) from 0.4.19; every artifact is 24–34 % smaller. No UI, copy or
-> layout change; the 0.4.19 14-facet aurora crystal, Above normal priority and
+> (−33.9 %) from 0.4.19; other artifacts are 26.5–32.3 % smaller than 0.4.20
+> and 24–34 % smaller than 0.4.19. No UI, copy or layout change; the 0.4.19 14-facet aurora crystal, Above normal priority and
 > compact 960×600 window stand.
 
 ## Repo
@@ -64,10 +64,12 @@ updated: 2026-12-31
   - 0.4.21 EXE 11,369,472 B `4531fea7…`, three runs: CLI 62.1 / 62.9 / 62.2 ms
     (p95 101.5 / 96.0 / 94.8); private 90.3–90.5 MB empty, 90.9–91.1 MB heavy;
     402–414 handles; idle 0.00 % on every run; working set 14.4–15.9 / 15.0–16.5
-    MB. Clean window samples were 141.5–157.6 ms, close to 0.4.19's 141.5 ms and
-    0.4.20's 144.5 ms; other samples reached 300–622 ms because another cargo
-    build ran on the host during the runs, so the medians (220–473 ms) are not
-    comparable. CLI, memory and idle are flat within noise; the real win is
+    MB. Across the three runs, empty-window medians were 220.5 / 329.2 / 300.4
+    ms and 200-jar medians 150.0 / 154.0 / 472.6 ms. Clean samples were
+    141.5–157.6 ms, close to 0.4.19's 141.5 ms and 0.4.20's 144.5 ms; other
+    samples reached 300–622 ms because another cargo build ran on the host
+    during the runs, so the medians are not comparable. CLI, memory and idle
+    are flat within noise; the real win is
     binary size (−35.7 % vs 0.4.20, −33.9 % vs 0.4.19). No speedup claim.
   - Local MinGW GNU rows stay separate: 0.4.19 62.3 ms CLI / 151.2 ms empty /
     17,381,888 B; 0.4.20 61.8 ms / 149.0 ms / 18,464,768 B.

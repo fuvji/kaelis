@@ -172,7 +172,8 @@ the OS credential store; the access token stays in zeroising memory.
   `opt-level = "z"` with the existing fat LTO, one codegen unit,
   abort-on-panic and stripped symbols. The generated `windows-sys` bindings
   keep light optimization and 16 codegen units, because the size-tuned single
-  unit stalled rustc 1.100.1 on Windows. No code, UI or behavior change.
+  unit stalled rustc 1.100.1 on the local Windows host. No code, UI or
+  behavior change.
   Published sizes: EXE **11,369,472 B** (was 17,692,672 B in 0.4.20 and
   17,193,984 B in 0.4.19; −35.7 % / −33.9 %), setup 4,570,045 B (−27.2 % from
   0.4.20), macOS DMG 12,747,134 B (−30.7 %), macOS ZIP 11,080,237 B (−32.3 %),

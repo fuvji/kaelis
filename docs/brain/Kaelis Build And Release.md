@@ -46,7 +46,7 @@ Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`,
 - `README.md` must carry `## What's new in <version>`; the release job lifts that
   exact section into the GitHub release body.
 - `CHANGELOG.md` carries the durable history.
-- Current line: **0.4.x**. Released: **0.4.20**. Next bump only when launcher
+- Current line: **0.4.x**. Released: **0.4.21**. Next bump only when launcher
   code changes; a web-only, CI-only or brain-only pass invents no version.
 
 ## Release flow

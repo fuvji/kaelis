@@ -42,7 +42,8 @@ copy it into Obsidian with
   release profile uses `opt-level = "z"` with fat LTO, one codegen unit,
   abort-on-panic and stripped symbols; generated `windows-sys` keeps
   `opt-level = 1` and 16 codegen units because the size-tuned single unit
-  stalled rustc 1.100.1 on Windows. No code, UI or copy change. Published EXE
+  stalled rustc 1.100.1 on the local Windows host. No code, UI or copy
+  change. Published EXE
   17,692,672 B → 11,369,472 B (−6,323,200 B, −35.7 %), and 0.4.19's
   17,193,984 B is −5,824,512 B (−33.9 %). `zip` 9.10.1, `tray-icon` 0.29,
   `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23, `sha1`/`sha2`/`md-5`
@@ -58,16 +59,18 @@ copy it into Obsidian with
 - Published Windows EXE: **0.4.21 = 11,369,472 B** (−6,323,200 B / −35.7 % vs
   0.4.20's 17,692,672 B; −5,824,512 B / −33.9 % vs 0.4.19's 17,193,984 B).
   Setup 4,570,045 B, DMG 12,747,134 B, macOS ZIP 11,080,237 B, deb 5,969,424 B,
-  AppImage 7,756,280 B, tar.gz 7,325,883 B (all 24–34 % smaller). The local
+  AppImage 7,756,280 B, tar.gz 7,325,883 B (all 24–34 % smaller than 0.4.19;
+  26.5–32.3 % smaller than 0.4.20). The local
   MinGW release build stalled on generated windows-sys crates with `opt-level
   = "z"` before the per-package override; CI is the build gate.
 - `tools/bench.ps1`, five runs, 2026-12-31, **published EXEs** (MSVC CI builds)
   on one host, 0.4.19 / 0.4.20 / 0.4.21: CLI 59.9 / 62.0 / 62.1 ms; 200-jar
   window 138.7 / 145.7 / 150.0 ms (0.4.21 clean samples 141.5–154 ms); private
   90.2 / 90.6 / 90.4 MB empty, 90.8 / 90.7 / 91.0 MB heavy; idle 0.00 % on all.
-  Startup/memory/CLI are flat within noise. 0.4.21 window medians (220–473 ms)
-  were polluted by another build on the host, so no startup claim is made; the
-  real result is the size drop. Local MinGW rows stay separate: 0.4.19 62.3 ms
+  CLI, memory and idle are flat within noise. 0.4.21 empty-window medians
+  (220.5 / 329.2 / 300.4 ms) and 200-jar medians (150.0 / 154.0 / 472.6 ms)
+  were polluted by another build on the host; clean samples were 141.5–157.6
+  ms, so no startup claim is made; the real result is the size drop. Local MinGW rows stay separate: 0.4.19 62.3 ms
   CLI / 151.2 ms empty / 17,381,888 B; 0.4.20 61.8 ms / 149.0 ms / 18,464,768 B.
 - Historical `bench-lite` memory: **18.9 MB**, down from 86.6 MB on 0.3.7.
   The site labels those 297 ms / 18.9 MB figures as the 0.4.6 bench-lite run.
