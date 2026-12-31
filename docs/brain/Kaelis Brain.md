@@ -55,8 +55,9 @@ copy it into Obsidian with
   live page and mirrored to the private backup.
 - Local Windows build: 18,464,768 B (Rust 1.100.1, MinGW GNU, 0.4.20), up
   1,082,880 B from 0.4.19's 17,381,888 B (resvg 0.51 text stack,
-  windows-sys 0.101). Published 0.4.19 EXE: 17,193,984 B (Rust 1.89); 0.4.20
-  published size is in [[Kaelis Current State]]. No reduction is claimed.
+  windows-sys 0.101). Published 0.4.20 EXE: 17,692,672 B (Rust 1.100.1), up
+  498,688 B (+2.9 %) from 0.4.19's 17,193,984 B. No reduction is claimed; the
+  next round must win it back.
 - `tools/bench.ps1`, five runs, 2026-12-31, local MinGW GNU builds, 0.4.19 →
   0.4.20: CLI 62 → 62 ms (p95 85 → 101 ms), empty window 151 → 149 ms, 200 jars
   151 → 149 ms, working set 15.7/13.1 → 14.6/16.8 MB, private 89.9/90.8 →

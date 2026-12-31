@@ -84,6 +84,30 @@ updated: 2026-12-31
     idle 0.00 %. Startup, memory and idle are flat within noise; the only real
     delta is +1.08 MB binary size. No speedup is claimed.
 
+### Release record (released)
+
+- Tag `v0.4.20` (lightweight) on `aed9ff6`, pushed 2026-12-31.
+- CI run `53009131427` (Site assets, Ubuntu, Windows, macOS-15-intel):
+  success. macOS compiled and tested the eframe 0.28 / objc2 0.4.1 stack on
+  Rust 1.100.1.
+- Release run `53012765945` (Linux, Windows, macOS, Publish): success.
+  GitHub Release `505699454` "Kaelis v0.4.20" published 2026-12-31T18:21:18Z.
+  All seven artifacts matched the release SHA256SUMS on a fresh download.
+- Assets: EXE 17,692,672 B `a25fabfb…`, setup 6,276,629 B `b4643801…`, DMG
+  18,399,332 B `81e5200f…`, macOS ZIP 16,374,899 B `02751079…`, deb
+  8,121,624 B `c650d5bb…`, AppImage 10,738,168 B `7b608a57…`, tar.gz
+  10,649,724 B `ef2cddc0…`, KAELIS-LINKS.txt 16,720 B `c08ad270…`,
+  SHA256SUMS.txt 615 B `fa7d8d54…`.
+- Published EXE is 17,692,672 B, 498,688 B (+2.9 %) above the published 0.4.19
+  EXE (17,193,984 B); the local MinGW GNU step is +1,082,880 B. The A/B rule
+  asks for a lighter, faster or lower-use build, so the next round must win
+  this size back.
+- `tools/hydrate-site.ps1` hydrated two display sizes (DMG 17.5 MB, macOS ZIP
+  15.6 MB) and all seven hashes; commit `26784ec` carries the hydrated
+  `site/index.html` and `site/downloads/SHA256SUMS.txt`. The live page shows
+  `Kaelis · v0.4.20`, EXE 16.9 MB and hash `a25fabfb…`.
+- Six Dependabot PRs (#1–#6) closed with a comment that points at v0.4.20.
+
 ## 0.4.19
 
 - **Aurora crystal v2.** `crates/kaelis-gui/src/mark.rs` now paints 14 convex
@@ -278,7 +302,7 @@ updated: 2026-12-31
   blobs, vault graph or grain layer in 0.4.18.
 - Smart picker and direct rows cover Windows EXE/setup, macOS DMG/ZIP and Linux
   `.deb`/AppImage/`tar.gz`. No Windows ZIP.
-- The committed size/hash fallbacks hold the hydrated v0.4.19 digests.
+- The committed size/hash fallbacks hold the hydrated v0.4.20 digests.
 - Six real Minecraft screenshots from minecraft.net replaced the generated
   scenes; the gallery credits Mojang Studios.
 - The 26 s film, poster and captions were rebuilt from the new captures and the
