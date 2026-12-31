@@ -168,12 +168,17 @@ the OS credential store; the access token stays in zeroising memory.
 
 ## What's new in 0.4.21
 
-- **Smaller release binary.** The release profile now optimizes for size:
+- **Much smaller binaries.** The release profile now optimizes for size:
   `opt-level = "z"` with the existing fat LTO, one codegen unit,
   abort-on-panic and stripped symbols. The generated `windows-sys` bindings
   keep light optimization and 16 codegen units, because the size-tuned single
-  unit stalled rustc 1.100.1 on Windows. No code, UI or behavior change; the
-  measured size and benchmark are recorded in the changelog.
+  unit stalled rustc 1.100.1 on Windows. No code, UI or behavior change.
+  Published sizes: EXE **11,369,472 B** (was 17,692,672 B in 0.4.20 and
+  17,193,984 B in 0.4.19; −35.7 % / −33.9 %), setup 4,570,045 B (−27.2 % from
+  0.4.20), macOS DMG 12,747,134 B (−30.7 %), macOS ZIP 11,080,237 B (−32.3 %),
+  deb 5,969,424 B (−26.5 %), AppImage 7,756,280 B (−27.8 %), tar.gz 7,325,883
+  B (−31.2 %). CLI, memory and idle stay flat; the bench rows are in the
+  changelog.
 - **Same current libraries as 0.4.20.** zip 9.10.1, tray-icon 0.29, rfd 0.18,
   resvg 0.51, qrcode 0.15, base64 0.23, sha1/sha2/md-5 0.11, windows-sys 0.101,
   CI actions v7/v8 and the Rust 1.100.1 pin.

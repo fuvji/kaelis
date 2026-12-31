@@ -15,15 +15,77 @@ updated: 2026-12-31
 # Kaelis Current State
 
 > [!info] Snapshot
-> Current release **v0.4.20** (2026-12-31). Dependency refresh: zip 9.10.1,
-> tray-icon 0.29, rfd 0.18, resvg 0.51, qrcode 0.15, base64 0.23,
-> sha1/sha2/md-5 0.11, windows-sys 0.101, current compatible patches, CI actions
-> v7/v8 and Rust 1.100.1. No UI, copy or layout change; the 0.4.19 14-facet
-> aurora crystal, Above normal priority and compact 960×600 window stand.
+> Current release **v0.4.21** (2026-12-31). Size release on the 0.4.20
+> dependency set: the release profile uses `opt-level = "z"` with fat LTO, one
+> codegen unit, abort-on-panic and stripped symbols. Published EXE
+> 11,369,472 B, down 6,323,200 B (−35.7 %) from 0.4.20 and 5,824,512 B
+> (−33.9 %) from 0.4.19; every artifact is 24–34 % smaller. No UI, copy or
+> layout change; the 0.4.19 14-facet aurora crystal, Above normal priority and
+> compact 960×600 window stand.
 
 ## Repo
 
-- Working branch `main`; latest tag `v0.4.20` (see release record below).
+- Working branch `main`; latest tag `v0.4.21` (see release record below).
+
+## 0.4.21
+
+- **Size-tuned release profile.** `[profile.release]` switches `opt-level` from
+  3 to `"z"`, keeping `lto = "fat"`, `codegen-units = 1`, `panic = "abort"` and
+  `strip = "symbols"`. `[profile.release.package.windows-sys]` overrides to
+  `opt-level = 1` and 16 codegen units: the size-tuned single unit stalled
+  rustc 1.100.1 on this host on both windows-sys crates (0.61.2 and 0.101.0).
+  windows-sys is generated FFI declarations and fat LTO still optimizes the
+  final link. No `.rs` code, UI or copy change; version 0.4.21 on the workspace,
+  site version strings and llms.txt.
+- **Published sizes (0.4.20 → 0.4.21).** EXE 17,692,672 → **11,369,472 B**
+  (−6,323,200 B, −35.7 %; 0.4.19 was 17,193,984 B, so −5,824,512 B, −33.9 %),
+  setup 6,276,629 → 4,570,045 B (−27.2 %), DMG 18,399,332 → 12,747,134 B
+  (−30.7 %), macOS ZIP 16,374,899 → 11,080,237 B (−32.3 %), deb 8,121,624 →
+  5,969,424 B (−26.5 %), AppImage 10,738,168 → 7,756,280 B (−27.8 %), tar.gz
+  10,649,724 → 7,325,883 B (−31.2 %).
+- **Local verification (2026-12-31).** Portable MinGW-w64 + rustc 1.100.1 GNU:
+  - `cargo fmt --all --check`: pass.
+  - `cargo clippy --workspace --all-targets -- -D warnings`: pass.
+  - `cargo test --workspace`: 316 passed, 0 failed, 6 ignored (181 api, 59 core,
+    62 gui, 14 launcher).
+  - `tools/check-mark.ps1`: pass (14 polygons).
+  - Local `cargo build --release -p kaelis-launcher` did not complete: rustc
+    1.100.1 stalled on the two windows-sys crates with `opt-level = "z"` and
+    one codegen unit, which is why the per-package override exists. CI run
+    `53019998497` then built release on Windows, Ubuntu and macOS-15-intel.
+- **Bench, published EXEs, five runs, same host, `tools/bench.ps1`**
+  (2026-12-31):
+  - 0.4.19 EXE 17,193,984 B `1d0b0a5c…`: CLI 59.9 ms (p95 86.4), empty
+    141.5 ms, WS 13.1 MB, private 90.2 MB, 402 handles, idle 0.00 %; 200 jars
+    138.7 ms, WS 14.3 MB, private 90.8 MB, 401 handles, idle 0.00 %.
+  - 0.4.20 EXE 17,692,672 B `a25fabfb…`: CLI 62.0 ms (p95 87.2), empty
+    144.5 ms, WS 16.2 MB, private 90.6 MB, 411 handles, idle 0.00 %; 200 jars
+    145.7 ms, WS 31.8 MB, private 90.7 MB, 401 handles, idle 0.00 %.
+  - 0.4.21 EXE 11,369,472 B `4531fea7…`, three runs: CLI 62.1 / 62.9 / 62.2 ms
+    (p95 101.5 / 96.0 / 94.8); private 90.3–90.5 MB empty, 90.9–91.1 MB heavy;
+    402–414 handles; idle 0.00 % on every run; working set 14.4–15.9 / 15.0–16.5
+    MB. Clean window samples were 141.5–157.6 ms, close to 0.4.19's 141.5 ms and
+    0.4.20's 144.5 ms; other samples reached 300–622 ms because another cargo
+    build ran on the host during the runs, so the medians (220–473 ms) are not
+    comparable. CLI, memory and idle are flat within noise; the real win is
+    binary size (−35.7 % vs 0.4.20, −33.9 % vs 0.4.19). No speedup claim.
+  - Local MinGW GNU rows stay separate: 0.4.19 62.3 ms CLI / 151.2 ms empty /
+    17,381,888 B; 0.4.20 61.8 ms / 149.0 ms / 18,464,768 B.
+
+### Release record (released)
+
+- Tag `v0.4.21` (lightweight) on `2b01c67`, pushed 2026-12-31.
+- CI run `53019998497` (Site assets, Ubuntu, Windows, macOS-15-intel): success.
+- Release run `53022037473` (Linux, Windows, macOS, Publish): success. GitHub
+  Release `505755003` "Kaelis v0.4.21" published 2026-12-31T19:25:52Z. All seven
+  artifacts matched the release SHA256SUMS on a fresh download.
+- Assets: EXE 11,369,472 B `4531fea7…`, setup 4,570,045 B `4999a23a…`, DMG
+  12,747,134 B `396cab81…`, macOS ZIP 11,080,237 B `50e36919…`, deb 5,969,424 B
+  `f2a74383…`, AppImage 7,756,280 B `106e23dc…`, tar.gz 7,325,883 B `9a725a9d…`,
+  KAELIS-LINKS.txt 16,720 B `95dd204d…`, SHA256SUMS.txt 615 B `e624dfc3…`.
+- `tools/hydrate-site.ps1` hydrated two display sizes (DMG 12.2 MB, macOS ZIP
+  10.6 MB) and all seven hashes; commit `007697c` carries the hydrated
+  `site/index.html` and `site/downloads/SHA256SUMS.txt`.
 - Private full-source mirror: **`fuvji/kaelis-backup`** (private, full history
   and tags; created 2026-12-30). The public `fuvji/kaelis` stays public because
   Releases and Pages serve the binaries and site.
@@ -278,6 +340,14 @@ updated: 2026-12-31
 
 ## Bench
 
+- Published EXEs, five runs, same host, 2026-12-31: 0.4.19 CLI 59.9 ms / empty
+  141.5 ms / 200 jars 138.7 ms / private 90.2/90.8 MB / idle 0.00 % / EXE
+  17,193,984 B; 0.4.20 62.0 ms / 144.5 ms / 145.7 ms / 90.6/90.7 MB / 0.00 % /
+  17,692,672 B; 0.4.21 62.1 ms (three runs 62.1–62.9) / private 90.4/91.0 MB /
+  0.00 % / EXE 11,369,472 B. 0.4.21 window medians were polluted by another
+  build on the host (clean samples 141.5–157.6 ms); startup, memory and idle
+  are flat, size is −35.7 % vs 0.4.20 and −33.9 % vs 0.4.19. Details in the
+  0.4.21 section.
 - 2026-12-31, five runs, same host, local MinGW GNU builds, 0.4.19 baseline →
   0.4.20: CLI 62.3 → 61.8 ms (p95 85.3 → 100.7 ms, one cold first sample),
   empty window 151.2 → 149.0 ms, 200 jars 151.1 → 149.1 ms, working set
@@ -302,7 +372,7 @@ updated: 2026-12-31
   blobs, vault graph or grain layer in 0.4.18.
 - Smart picker and direct rows cover Windows EXE/setup, macOS DMG/ZIP and Linux
   `.deb`/AppImage/`tar.gz`. No Windows ZIP.
-- The committed size/hash fallbacks hold the hydrated v0.4.20 digests.
+- The committed size/hash fallbacks hold the hydrated v0.4.21 digests.
 - Six real Minecraft screenshots from minecraft.net replaced the generated
   scenes; the gallery credits Mojang Studios.
 - The 26 s film, poster and captions were rebuilt from the new captures and the

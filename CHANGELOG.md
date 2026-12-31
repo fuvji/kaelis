@@ -4,12 +4,22 @@ Every released change, newest first. The product page keeps only the latest.
 
 ## 0.4.21
 
-- **Smaller binary.** `[profile.release]` uses `opt-level = "z"` with fat LTO,
-  one codegen unit, `panic = "abort"` and `strip = "symbols"`. The generated
-  `windows-sys` crates keep `opt-level = 1` and 16 codegen units through
-  `[profile.release.package.windows-sys]`; the size-tuned single unit stalled
-  rustc 1.100.1 on Windows. No code, UI or behavior change. Measured size and
-  bench numbers are recorded below once the release build is out.
+- **Much smaller binaries.** `[profile.release]` uses `opt-level = "z"` with
+  fat LTO, one codegen unit, `panic = "abort"` and `strip = "symbols"`. The
+  generated `windows-sys` crates keep `opt-level = 1` and 16 codegen units
+  through `[profile.release.package.windows-sys]`; the size-tuned single unit
+  stalled rustc 1.100.1 on Windows. No code, UI or behavior change. Published
+  sizes (0.4.20 → 0.4.21): EXE 17,692,672 → **11,369,472 B** (−6,323,200 B,
+  −35.7 %; −5,824,512 B and −33.9 % vs 0.4.19's 17,193,984 B), setup 6,276,629
+  → 4,570,045 B, DMG 18,399,332 → 12,747,134 B, macOS ZIP 16,374,899 →
+  11,080,237 B, deb 8,121,624 → 5,969,424 B, AppImage 10,738,168 → 7,756,280
+  B, tar.gz 10,649,724 → 7,325,883 B.
+- **Build note.** CI run `53019998497` built and tested all three platforms
+  with the new profile. The local MinGW build stalled on the generated
+  `windows-sys` crates before the per-package override existed.
+- **Bench rows** are recorded in `docs/brain/Kaelis Benchmark Protocol.md`
+  and in the 0.4.21 record in `docs/brain/Kaelis Current State.md`; the summary
+  is in the README section above.
 
 ## 0.4.20
 

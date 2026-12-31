@@ -81,6 +81,13 @@ Rust 1.92 or newer. `eframe` stays on 0.28 (`winit` 0.29, `objc2` 0.4.1); the
 macOS CI job is the compile gate for that stack on 1.100.1. Keep the Windows
 packaging `-Toolchain` argument on the same version.
 
+Release profile (0.4.21): `[profile.release]` uses `opt-level = "z"`,
+`lto = "fat"`, `codegen-units = 1`, `panic = "abort"` and
+`strip = "symbols"`. `[profile.release.package.windows-sys]` overrides to
+`opt-level = 1` with 16 codegen units: rustc 1.100.1 stalls on this host when
+the giant generated windows-sys bindings build in one size-tuned unit. Keep
+that override when touching the profile.
+
 ## Verify
 
 - release `latest` resolves the new tag (v0.4.13 verified);

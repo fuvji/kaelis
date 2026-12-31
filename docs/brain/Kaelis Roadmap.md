@@ -14,6 +14,21 @@ updated: 2026-12-30
 
 # Kaelis Roadmap
 
+## After 0.4.21
+
+0.4.21 is a size release: the 0.4.20 dependency set with a size-tuned release
+profile (`opt-level = "z"`, fat LTO, one codegen unit, abort, stripped). The
+A/B numbers are recorded in [[Kaelis Current State]] and
+[[Kaelis Benchmark Protocol]].
+
+1. **Still open:** a same-toolchain comparison (MinGW GNU or MSVC) beyond the
+   published rows, and a measured frame-pacing check of Above normal priority.
+2. **Next dependency migrations, one at a time with a size and startup
+   measurement:** eframe/egui 0.28 → 0.38 and reqwest 0.12 → 0.13.
+3. **Size review after 0.4.21:** if resvg 0.51 or windows-sys 0.101 still looks
+   too heavy next to the opt-level "z" profile, measure per-crate with
+   `cargo bloat` before pinning anything back.
+
 ## After 0.4.20
 
 0.4.20 is a dependency-maintenance release: current releases of zip,

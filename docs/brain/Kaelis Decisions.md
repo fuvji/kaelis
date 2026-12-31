@@ -64,6 +64,13 @@ updated: 2026-12-30
   reqwest stays on 0.12: 0.13 changes TLS trust verification to
   rustls-platform-verifier and needs an explicit crypto provider. Both stay
   open as separate measured migrations.
+- 0.4.21 keeps the 0.4.20 libraries and makes the release profile size-first:
+  `opt-level = "z"` with the existing fat LTO, one codegen unit,
+  abort-on-panic and stripped symbols. `[profile.release.package.windows-sys]`
+  keeps `opt-level = 1` and 16 codegen units because the size-tuned single
+  unit stalled rustc 1.100.1 on Windows compiling those giant generated
+  bindings. Windows-sys is nearly all FFI declarations, and fat LTO still
+  optimizes the final link, so the override costs no size or speed.
 - The developer is **fuvji** on GitHub and **epufk** in the modding scene; the
   site names both on the developer card and in the JSON-LD `Person` node.
 

@@ -70,6 +70,26 @@ empty first run was cold (2,016 ms) and one 200-jar run spiked to 338 ms. The
 only real delta is size: +1,082,880 B (+6.2 %) from the newer resvg text stack
 and windows-sys 0.101. No speedup is claimed.
 
+### Published EXEs (MSVC CI builds, one host)
+
+| Release | EXE bytes | CLI | Empty | 200 jars | Private | Idle |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.4.19 | 17,193,984 | 59.9 ms | 141.5 ms | 138.7 ms | 90.2 / 90.8 MB | 0.00 / 0.00% |
+| 0.4.20 | 17,692,672 | 62.0 ms | 144.5 ms | 145.7 ms | 90.6 / 90.7 MB | 0.00 / 0.00% |
+| 0.4.21 | 11,369,472 | 62.1 ms | noisy | 150.0 ms | 90.4 / 91.0 MB | 0.00 / 0.00% |
+
+Measured 2026-12-31 with `tools/bench.ps1`, five runs each, on the published
+`Kaelis.exe` files from the GitHub Releases (CI MSVC builds). 0.4.21 was benched
+three times: CLI medians 62.1, 62.9 and 62.2 ms (p95 101.5 / 96.0 / 94.8);
+private 90.3–90.5 / 90.9–91.1 MB; 402–414 handles; idle 0.00 % on every run;
+working set 14.4–15.9 / 15.0–16.5 MB. Its window samples had a clean mode at
+141.5–157.6 ms (same as 0.4.19's 141.5 ms and 0.4.20's 144.5 ms) and contended
+samples at 300–622 ms because another cargo build ran on the host, so the
+medians (220–473 ms) are not comparable and no startup change is claimed. The
+real 0.4.21 result is size: −6,323,200 B (−35.7 %) vs 0.4.20 and −5,824,512 B
+(−33.9 %) vs 0.4.19; setup, DMG, macOS ZIP, deb, AppImage and tar.gz also drop
+24–34 %.
+
 0.4.14 and 0.4.15 were measured on 2026-12-11 with five runs each, same host
 and fixtures. 0.4.15's local release binary was 16,638,464 B. The published Rust
 1.89 EXE is 17,182,208 B, 39,936 B larger than 0.4.14; no size claim is made. Its

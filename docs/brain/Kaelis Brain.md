@@ -36,34 +36,39 @@ copy it into Obsidian with
 
 ## Current snapshot
 
-- Current release: **v0.4.20** (2026-12-31) — see [[Kaelis Current State]]
+- Current release: **v0.4.21** (2026-12-31) — see [[Kaelis Current State]]
   for the tag, run IDs and asset digests.
-- Workspace: **0.4.20** — dependency refresh: `zip` 9.10.1, `tray-icon` 0.29,
-  `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23, `sha1`/`sha2`/
-  `md-5` 0.11, `windows-sys` 0.101, current compatible patches, CI actions
-  v7/v8, and Rust 1.100.1. zip 9 fallible entry names and the resvg 0.51
-  `FontdbResolver` are the only code changes. `eframe`/`egui` stay on 0.28 and
-  `reqwest` on 0.12 (separate migrations in the roadmap). No UI, copy or site
-  layout change; the 0.4.19 14-facet crystal, Above normal priority, compact
-  960×600 window and Horizon-style site stand.
-- Product page: https://fuvji.github.io/kaelis/ (0.4.20 copy on main; the live
+- Workspace: **0.4.21** — size release on the 0.4.20 dependency set: the
+  release profile uses `opt-level = "z"` with fat LTO, one codegen unit,
+  abort-on-panic and stripped symbols; generated `windows-sys` keeps
+  `opt-level = 1` and 16 codegen units because the size-tuned single unit
+  stalled rustc 1.100.1 on Windows. No code, UI or copy change. Published EXE
+  17,692,672 B → 11,369,472 B (−6,323,200 B, −35.7 %), and 0.4.19's
+  17,193,984 B is −5,824,512 B (−33.9 %). `zip` 9.10.1, `tray-icon` 0.29,
+  `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23, `sha1`/`sha2`/`md-5`
+  0.11, `windows-sys` 0.101, CI actions v7/v8, Rust 1.100.1; `eframe`/`egui`
+  0.28 and `reqwest` 0.12 stay for separate migrations.
+- Product page: https://fuvji.github.io/kaelis/ (0.4.21 copy on main; the live
   copy is hydrated from the release).
 - Private full-source mirror: `fuvji/kaelis-backup` (private repository, full
   history and tags). The public `fuvji/kaelis` stays public because Releases and
   Pages serve the site and binaries.
 - Standing rule: every finished change is committed, released, verified on the
   live page and mirrored to the private backup.
-- Local Windows build: 18,464,768 B (Rust 1.100.1, MinGW GNU, 0.4.20), up
-  1,082,880 B from 0.4.19's 17,381,888 B (resvg 0.51 text stack,
-  windows-sys 0.101). Published 0.4.20 EXE: 17,692,672 B (Rust 1.100.1), up
-  498,688 B (+2.9 %) from 0.4.19's 17,193,984 B. No reduction is claimed; the
-  next round must win it back.
-- `tools/bench.ps1`, five runs, 2026-12-31, local MinGW GNU builds, 0.4.19 →
-  0.4.20: CLI 62 → 62 ms (p95 85 → 101 ms), empty window 151 → 149 ms, 200 jars
-  151 → 149 ms, working set 15.7/13.1 → 14.6/16.8 MB, private 89.9/90.8 →
-  90.1/91.0 MB, 401/402 handles, 0.00 % idle on both. Flat within noise; the
-  only real delta is +1.08 MB binary size. Separate toolchain from the 0.4.15
-  MSVC row; no speedup is claimed.
+- Published Windows EXE: **0.4.21 = 11,369,472 B** (−6,323,200 B / −35.7 % vs
+  0.4.20's 17,692,672 B; −5,824,512 B / −33.9 % vs 0.4.19's 17,193,984 B).
+  Setup 4,570,045 B, DMG 12,747,134 B, macOS ZIP 11,080,237 B, deb 5,969,424 B,
+  AppImage 7,756,280 B, tar.gz 7,325,883 B (all 24–34 % smaller). The local
+  MinGW release build stalled on generated windows-sys crates with `opt-level
+  = "z"` before the per-package override; CI is the build gate.
+- `tools/bench.ps1`, five runs, 2026-12-31, **published EXEs** (MSVC CI builds)
+  on one host, 0.4.19 / 0.4.20 / 0.4.21: CLI 59.9 / 62.0 / 62.1 ms; 200-jar
+  window 138.7 / 145.7 / 150.0 ms (0.4.21 clean samples 141.5–154 ms); private
+  90.2 / 90.6 / 90.4 MB empty, 90.8 / 90.7 / 91.0 MB heavy; idle 0.00 % on all.
+  Startup/memory/CLI are flat within noise. 0.4.21 window medians (220–473 ms)
+  were polluted by another build on the host, so no startup claim is made; the
+  real result is the size drop. Local MinGW rows stay separate: 0.4.19 62.3 ms
+  CLI / 151.2 ms empty / 17,381,888 B; 0.4.20 61.8 ms / 149.0 ms / 18,464,768 B.
 - Historical `bench-lite` memory: **18.9 MB**, down from 86.6 MB on 0.3.7.
   The site labels those 297 ms / 18.9 MB figures as the 0.4.6 bench-lite run.
 - Repo: https://github.com/fuvji/kaelis

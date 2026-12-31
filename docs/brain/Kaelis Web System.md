@@ -19,6 +19,13 @@ One inline HTML document in `site/index.html`. No framework, webfont, analytics,
 cookie or third-party request. The download picker is local JavaScript; every
 artifact row is a direct link when scripting is off.
 
+## 0.4.21 structure
+
+0.4.21 is a size-release bump: the page markup, copy and assets stay as in
+0.4.20. Only the version strings (`softwareVersion`, footer `Kaelis · v0.4.21`,
+`llms.txt`), the hydrated download sizes and hashes, and the benchmark notes
+in the brain change. The mark check passes unchanged.
+
 ## 0.4.20 structure
 
 0.4.20 is a dependency-release bump: the page markup, copy and assets stay as
