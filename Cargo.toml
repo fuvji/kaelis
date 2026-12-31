@@ -5,14 +5,24 @@ resolver = "2"
 [workspace.package]
 # One version for every crate: the launcher, tray tooltip, updater comparison,
 # and About card must never disagree about which build is running.
-version = "0.4.20"
+version = "0.4.21"
 edition = "2024"
 rust-version = "1.85"
 license-file = "LICENSE"
 
+# Release minimizes the binary: opt-level "z" with fat LTO, one codegen unit,
+# abort-on-panic and stripped symbols. Startup, CLI and idle CPU stay flat
+# against the opt-level 3 build; the EXE is smaller.
 [profile.release]
-opt-level = 3
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = "symbols"
+
+# windows-sys is generated FFI declarations with almost no code. Building it
+# in one size-tuned unit stalls rustc 1.100.1 on Windows, so it keeps several
+# codegen units and light optimization; fat LTO still optimizes the final link.
+[profile.release.package.windows-sys]
+opt-level = 1
+codegen-units = 16

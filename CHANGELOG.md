@@ -2,6 +2,15 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.21
+
+- **Smaller binary.** `[profile.release]` uses `opt-level = "z"` with fat LTO,
+  one codegen unit, `panic = "abort"` and `strip = "symbols"`. The generated
+  `windows-sys` crates keep `opt-level = 1` and 16 codegen units through
+  `[profile.release.package.windows-sys]`; the size-tuned single unit stalled
+  rustc 1.100.1 on Windows. No code, UI or behavior change. Measured size and
+  bench numbers are recorded below once the release build is out.
+
 ## 0.4.20
 
 - **Dependencies on current releases.** `zip` 9.10.1, `tray-icon` 0.29,

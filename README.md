@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.20-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.21-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -165,6 +165,18 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.21
+
+- **Smaller release binary.** The release profile now optimizes for size:
+  `opt-level = "z"` with the existing fat LTO, one codegen unit,
+  abort-on-panic and stripped symbols. The generated `windows-sys` bindings
+  keep light optimization and 16 codegen units, because the size-tuned single
+  unit stalled rustc 1.100.1 on Windows. No code, UI or behavior change; the
+  measured size and benchmark are recorded in the changelog.
+- **Same current libraries as 0.4.20.** zip 9.10.1, tray-icon 0.29, rfd 0.18,
+  resvg 0.51, qrcode 0.15, base64 0.23, sha1/sha2/md-5 0.11, windows-sys 0.101,
+  CI actions v7/v8 and the Rust 1.100.1 pin.
 
 ## What's new in 0.4.20
 
