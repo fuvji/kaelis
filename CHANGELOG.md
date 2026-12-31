@@ -2,13 +2,43 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
-## Unreleased
+## 0.4.20
 
+- **Dependencies on current releases.** `zip` 9.10.1, `tray-icon` 0.29,
+  `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23, `sha1` 0.11,
+  `sha2` 0.11, `md-5` 0.11 and `windows-sys` 0.101 replace the 0.4.x-era
+  versions. `cargo update` also moved `tokio` to 1.55.1, `rustls` to 0.23.49,
+  `webbrowser` to 1.2.9 and other compatible crates to their newest releases;
+  `Cargo.lock` drops from 634 to 625 packages. `eframe`/`egui`
+  stay on 0.28 and `reqwest` on 0.12: the newer egui changes the root-UI and
+  hidden-window contract, and reqwest 0.13 changes TLS verification, so both
+  are tracked separately in the roadmap.
+- **Archive names are fallible.** zip 9 returns `ZipFile::name()` as a result.
+  Foreign instance import, `.mrpack` install, portable import, mod metadata and
+  native extraction now propagate or skip a non-UTF-8 entry name instead of
+  assuming a string.
+- **SVG text resolver.** resvg 0.51 parses with `FontdbResolver` over the same
+  lazily loaded system font database, so text in imported icon SVGs renders as
+  before.
+- **Rust 1.100.1.** CI and release move from the pinned 1.89.0 to 1.100.1,
+  because tray-icon 0.29 and rfd 0.18 require Rust 1.92 or newer. CI action
+  pins move to `checkout` v7, `upload-artifact` v7, `download-artifact` v8,
+  `configure-pages` v6, `upload-pages-artifact` v5 and `deploy-pages` v5.
+- **Linux libraries.** tray-icon 0.29 drops the obsolete X11/XDo path, so CI
+  and release no longer install `libxdo-dev`.
 - **Mark drift check.** `tools/check-mark.ps1` reads the 14 facets from
   `crates/kaelis-gui/src/mark.rs` (canonical), `tools/make-brand-assets.ps1`,
   `site/assets/kaelis-mark.svg` and both inline SVGs in `site/index.html`, then
   compares every point, order and fill colour. The CI "Site assets" job runs
   it, so a copy that drifts fails the push before it reaches a release.
+- **Measured: flat, one size cost.** `tools/bench.ps1`, five runs, same host,
+  local MinGW GNU builds: 0.4.19 → 0.4.20 CLI 62 → 62 ms (p95 85 → 101 ms, one
+  cold first sample), empty window 151 → 149 ms, 200 jars 151 → 149 ms, private
+  memory 89.9/90.8 → 90.1/91.0 MB, working set 15.7/13.1 → 14.6/16.8 MB, 401/
+  402 handles, idle CPU 0.00 % on both. Startup, memory and idle are flat within
+  noise; no speedup is claimed. The local profile binary grew 17,381,888 →
+  18,464,768 B (+1,082,880 B) from the newer resvg text stack and
+  windows-sys 0.101.
 
 ## 0.4.19
 

@@ -110,8 +110,9 @@ cargo fmt --all -- --check
 CI runs `cargo test --workspace` and Clippy with warnings denied on Windows,
 macOS, and Linux. The current Windows host has a local MSVC toolchain, so the
 same checks run before a push; CI stays the independent gate and the only
-source of the published binaries. Release builds pin Rust 1.89.0 because
-`winit` 0.29's `objc2` and `uuid` 1.29 do not build on every newer stable.
+source of the published binaries. Release builds pin Rust 1.100.1, the same
+compiler local builds use; current `tray-icon` and `rfd` need Rust 1.92 or
+newer. The macOS CI job gates the `winit` 0.29 `objc2` stack on that pin.
 
 The release path also generates `dist/KAELIS-LINKS.txt`, publishes the same
 bytes as [`site/downloads/KAELIS-LINKS.txt`](site/downloads/KAELIS-LINKS.txt),

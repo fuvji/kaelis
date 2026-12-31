@@ -14,6 +14,26 @@ updated: 2026-12-30
 
 # Kaelis Roadmap
 
+## After 0.4.20
+
+0.4.20 is a dependency-maintenance release: current releases of zip,
+tray-icon, rfd, resvg, qrcode, base64, the hash crates and windows-sys, current
+compatible patches, CI actions on current majors, and Rust 1.100.1. No
+behavior change was intended beyond the zip 9 error handling and the resvg 0.51
+font resolver.
+
+1. **Still open:** a same-toolchain comparison (MinGW GNU or MSVC) if a startup
+   or size win is ever to be claimed, and a measured check of whether Above
+   normal changes game frame pacing on this host.
+2. **Next dependency migrations, one at a time with a size and startup
+   measurement:** eframe/egui 0.28 → 0.38 (root-UI `App::ui` plus hidden-window
+   `App::logic`, wgpu 30, Rust 1.95 MSRV, tray-hide and start-hidden repaint
+   behavior) and reqwest 0.12 → 0.13 (rustls with an explicit provider,
+   rustls-platform-verifier trust). Neither is a rubber-stamp bump.
+3. **Reviewed and closed:** the six Dependabot PRs (zip, tray-icon, rfd, sha1,
+   base64, actions group) are implemented on main in 0.4.20; do not merge the
+   stale branches.
+
 ## After 0.4.19
 
 0.4.19 is an identity and scheduling release: a 14-facet aurora crystal with a
@@ -93,11 +113,10 @@ honest "no change" and no version bump for performance alone.
 - Keep compatible dependency patches current. GitHub CI is the compile gate
   when the local host has no Rust linker; use a local MSVC or MinGW toolchain
   when one is present.
-- Review the six open Dependabot PRs (actions group, `zip`, `tray-icon`, `sha1`,
-  `rfd`, `base64`); they are major bumps and need a read, not a rubber stamp.
-  All six heads were green as of 2026-11-29: `base64` 0.23.1 (#6) needed only a
-  rebase onto `main`, and `zip` 9.8.2 (#2) needed the fallible-name migration
-  in `kaelis-api`, which sits on its branch. 0.4.15 shipped without them.
+- The six Dependabot PRs (actions group, `zip`, `tray-icon`, `sha1`, `rfd`,
+  `base64`) were reviewed and implemented directly on main in 0.4.20 with newer
+  releases than the branches carried (zip 9.10.1, tray-icon 0.29, rfd 0.18).
+  Close the stale branches; keep Dependabot's weekly pass current.
 - Regenerate previews from the tagged binary, never from a stale build.
 - Run an accessibility/Lighthouse review on the benchmark lab and hero.
 - Add a check that every screenshot status bar matches the release version.

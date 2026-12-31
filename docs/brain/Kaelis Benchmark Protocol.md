@@ -3,14 +3,14 @@ type: reference
 summary: Same-harness Kaelis measurements, honest claims and chart rules.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-11-29
+last_touched: 2026-12-31
 title: Kaelis Benchmark Protocol
 tags:
   - kaelis
   - benchmarks
   - performance
 status: active
-updated: 2026-11-29
+updated: 2026-12-31
 ---
 
 # Kaelis Benchmark Protocol
@@ -56,6 +56,19 @@ datasets in one chart.
 | 0.4.11 | 67 ms | 733 ms | 705 ms | 90.6 / 91.0 MB | 0.00 / 0.00% |
 | 0.4.14 | 62 ms | 422 ms | 539 ms | 91.1 / 91.8 MB | 0.00 / 0.00% |
 | 0.4.15 | 60 ms | 159 ms (first 419) | 158 ms | 90.5 / 91.1 MB | 0.00 / 0.00% |
+| 0.4.18 | 67 ms | 169 ms | 164 ms | 90.1 / 90.8 MB | 0.00 / 0.00% |
+| 0.4.19 | 62 ms | 151 ms (first 468) | 151 ms | 89.9 / 90.8 MB | 0.00 / 0.00% |
+| 0.4.20 | 62 ms | 149 ms (first 2016) | 149 ms | 90.1 / 91.0 MB | 0.00 / 0.00% |
+
+0.4.18 was measured on 2026-12-29; 0.4.19 (baseline `target/baseline-0.4.19.exe`,
+17,381,888 B, sha256 `9c0ccdf4…`) and 0.4.20 (`target/after-0.4.20.exe`,
+18,464,768 B, sha256 `a013a4e3…`) on 2026-12-31. All three are local MinGW GNU
+Rust 1.100.1 builds, five runs each on one host with the same fixtures. The
+0.4.19 → 0.4.20 result is flat on startup, memory and idle; CLI p95 rose from
+85 to 101 ms because the first CLI sample was cold (100.7 ms), and one 0.4.20
+empty first run was cold (2,016 ms) and one 200-jar run spiked to 338 ms. The
+only real delta is size: +1,082,880 B (+6.2 %) from the newer resvg text stack
+and windows-sys 0.101. No speedup is claimed.
 
 0.4.14 and 0.4.15 were measured on 2026-12-11 with five runs each, same host
 and fixtures. 0.4.15's local release binary was 16,638,464 B. The published Rust

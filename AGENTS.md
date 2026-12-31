@@ -37,7 +37,7 @@ powershell -NoProfile -File tools/serve-site.ps1 -Port 8088
 
 Run the local commands above before a push when this host has a working Rust
 linker. CI is the independent compile/test gate and the only source of
-published binaries; release builds pin Rust 1.89.0. A host with only `rustfmt`
+published binaries; release builds pin Rust 1.100.1. A host with only `rustfmt`
 still gets a syntax check from `cargo fmt --all --check`.
 
 ## Standing sync rule

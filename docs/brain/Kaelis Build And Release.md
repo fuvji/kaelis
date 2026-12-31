@@ -30,12 +30,12 @@ across `crates/kaelis-gui/src/mark.rs` (canonical), `tools/make-brand-assets.ps1
 `site/assets/kaelis-mark.svg` and both inline SVGs in `site/index.html`. The CI
 "Site assets" job runs it with `pwsh`, so a drifted copy fails the push.
 
-Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
+Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`,
 `libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`.
 
 > [!warning] The compile gate
 > This Windows host runs rustc 1.100.1 GNU with a portable MinGW-w64 tree in
-> the temp folder (not part of the repo). GitHub CI, pinned to Rust 1.89.0, is
+> the temp folder (not part of the repo). GitHub CI, pinned to Rust 1.100.1, is
 > still the independent compile, lint and test gate and the only source of
 > published binaries. Do not call a local build green when nothing was compiled.
 
@@ -46,7 +46,7 @@ Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
 - `README.md` must carry `## What's new in <version>`; the release job lifts that
   exact section into the GitHub release body.
 - `CHANGELOG.md` carries the durable history.
-- Current line: **0.4.x**. Released: **0.4.19**. Next bump only when launcher
+- Current line: **0.4.x**. Released: **0.4.20**. Next bump only when launcher
   code changes; a web-only, CI-only or brain-only pass invents no version.
 
 ## Release flow
@@ -75,11 +75,11 @@ Linux also needs `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libxdo-dev`,
 
 ## Toolchain pin
 
-CI and release pin Rust **1.89.0** (`toolchain: 1.89.0` in both workflows).
-`objc2` 0.4.1 is reached through `winit` 0.29 and stopped compiling on newer
-stable; `uuid` 1.29 requires 1.89. Do not float to `stable` without upgrading
-`winit`/`eframe`, and keep the Windows packaging `-Toolchain` argument on the
-same version.
+CI and release pin Rust **1.100.1** (`toolchain: 1.100.1` in both workflows).
+0.4.20 moved the pin from 1.89.0 because tray-icon 0.29 and rfd 0.18 require
+Rust 1.92 or newer. `eframe` stays on 0.28 (`winit` 0.29, `objc2` 0.4.1); the
+macOS CI job is the compile gate for that stack on 1.100.1. Keep the Windows
+packaging `-Toolchain` argument on the same version.
 
 ## Verify
 

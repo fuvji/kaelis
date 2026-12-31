@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.19-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.20-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -165,6 +165,27 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.20
+
+- **Libraries on current releases.** `zip` 9, `tray-icon` 0.29, `rfd` 0.18,
+  `resvg` 0.51, `qrcode` 0.15, `base64` 0.23, `sha1`/`sha2`/`md-5` 0.11 and
+  `windows-sys` 0.101 replace the 0.4.x-era versions, with current `tokio`
+  1.55.1, `rustls` 0.23.49, `webbrowser` 1.2.9 and other compatible crates.
+  The lockfile drops from 634 to 625 packages, the app, archive and directory code share one
+  `windows-sys` 0.101 instead of two versions, and the Linux tray no longer
+  needs `libxdo` or its X11 library.
+- **Rust 1.100.1 everywhere.** CI and release move from the pinned 1.89.0 to
+  the compiler local builds already use, because current `tray-icon` and `rfd`
+  need Rust 1.92 or newer.
+- **Current CI actions.** `checkout` v7, `upload-artifact` v7,
+  `download-artifact` v8 and the Pages actions v5/v6.
+- **Benchmarked: flat, one size cost.** `tools/bench.ps1`, five runs on one
+  host, 0.4.19 vs 0.4.20: CLI 62 ms → 62 ms, empty window 151 → 149 ms, 200
+  jars 151 → 149 ms, private memory 89.9/90.8 → 90.1/91.0 MB, idle CPU 0.00 %
+  on both. Startup, memory and idle are flat within noise; no speedup is
+  claimed. The local binary grew from 17,381,888 to 18,464,768 B (+1,082,880 B)
+  from the newer resvg text stack and windows-sys 0.101.
 
 ## What's new in 0.4.19
 

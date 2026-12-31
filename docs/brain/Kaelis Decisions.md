@@ -16,7 +16,7 @@ updated: 2026-12-30
 
 ## Version line
 
-- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.19 is the current release.
+- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.20 is the current release.
 - 0.5.0 and 0.6.0 tags/releases remain published as history; do not delete them.
 - A version bump needs launcher code. A web-only or brain-only pass does not
   invent one.
@@ -54,6 +54,16 @@ updated: 2026-12-30
   High. Above normal keeps the game ahead of other apps without starving the
   shell, audio or input; no speed win is claimed because nothing was
   benchmarked. The earlier Realtime/High entries are history.
+- 0.4.20 is a dependency-maintenance release: zip 9, tray-icon 0.29, rfd 0.18,
+  resvg 0.51, qrcode 0.15, base64 0.23, sha1/sha2/md-5 0.11, windows-sys 0.101,
+  current compatible patches and CI actions v7/v8, on Rust 1.100.1 (current
+  tray-icon and rfd require 1.92 or newer). The lockfile falls from 634 to 625
+  packages and the Linux tray no longer needs libxdo. eframe/egui stay on 0.28:
+  0.38 moves the App trait to a root-UI `ui` plus a hidden-window `logic` split,
+  which changes the tray-hide and start-hidden paths, and brings wgpu 30.
+  reqwest stays on 0.12: 0.13 changes TLS trust verification to
+  rustls-platform-verifier and needs an explicit crypto provider. Both stay
+  open as separate measured migrations.
 - The developer is **fuvji** on GitHub and **epufk** in the modding scene; the
   site names both on the developer card and in the JSON-LD `Person` node.
 
@@ -141,9 +151,10 @@ updated: 2026-12-30
 - All packagers read root `Cargo.toml`; crate manifests use
   `version.workspace = true`.
 - One version feeds About, tray, update checks and package metadata.
-- CI and release pin Rust **1.89.0**. The GUI reaches `objc2` 0.4.1 through
-  `winit` 0.29, which no longer builds on current stable, and `uuid` 1.29 needs
-  1.89. Do not float the pin without upgrading that window stack.
+- CI and release pin Rust **1.100.1**, the same compiler local builds use.
+  0.4.20 moved the pin from 1.89.0 because tray-icon 0.29 and rfd 0.18 require
+  Rust 1.92 or newer. The GUI still reaches `objc2` 0.4.1 through `winit` 0.29;
+  the macOS CI job is the compile gate for that stack on 1.100.1.
 
 ## Web
 

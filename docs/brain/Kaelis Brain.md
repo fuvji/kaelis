@@ -3,14 +3,14 @@ type: index
 summary: Index of Kaelis architecture, release, benchmark, web, decision, roadmap and current-state notes.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-30
+last_touched: 2026-12-31
 title: Kaelis Brain
 tags:
   - kaelis
   - index
   - project
 status: active
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Kaelis Brain
@@ -36,31 +36,33 @@ copy it into Obsidian with
 
 ## Current snapshot
 
-- Current release: **v0.4.19** (2026-12-30) — see [[Kaelis Current State]]
+- Current release: **v0.4.20** (2026-12-31) — see [[Kaelis Current State]]
   for the tag, run IDs and asset digests.
-- Workspace: **0.4.19** — a 14-facet aurora crystal mark with a glowing core,
-  launched JVMs promoted to Above normal priority (no Realtime or High), a
-  compact 960×600 default window (minimum 720×300, sidebar 164 pt / rail
-  50 pt), no brand plate above the menu bar, no "Filter these results" bar
-  (Sort in the Options row), one settings read per start, 120 ms search
-  debounce, shorter in-app copy, and a Horizon-inspired single-page site with
-  real Minecraft in-game screenshots from minecraft.net, a rebuilt 26 s film,
-  fresh app captures, benchmark lab, checksums and a fuvji · epufk developer
-  card.
-- Product page: https://fuvji.github.io/kaelis/ (0.4.19 copy on main; the live
+- Workspace: **0.4.20** — dependency refresh: `zip` 9.10.1, `tray-icon` 0.29,
+  `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23, `sha1`/`sha2`/
+  `md-5` 0.11, `windows-sys` 0.101, current compatible patches, CI actions
+  v7/v8, and Rust 1.100.1. zip 9 fallible entry names and the resvg 0.51
+  `FontdbResolver` are the only code changes. `eframe`/`egui` stay on 0.28 and
+  `reqwest` on 0.12 (separate migrations in the roadmap). No UI, copy or site
+  layout change; the 0.4.19 14-facet crystal, Above normal priority, compact
+  960×600 window and Horizon-style site stand.
+- Product page: https://fuvji.github.io/kaelis/ (0.4.20 copy on main; the live
   copy is hydrated from the release).
 - Private full-source mirror: `fuvji/kaelis-backup` (private repository, full
   history and tags). The public `fuvji/kaelis` stays public because Releases and
   Pages serve the site and binaries.
 - Standing rule: every finished change is committed, released, verified on the
   live page and mirrored to the private backup.
-- Local Windows build: 17,381,888 B (Rust 1.100, MinGW GNU, 0.4.19). Published
-  Rust 1.89 EXE: 17,193,984 B; no size reduction is claimed.
-- `tools/bench.ps1`, five runs, 2026-12-29, local 0.4.18 MinGW GNU build: 67 ms
-  CLI (p95 89 ms), 169 ms empty window, 164 ms with 200 jars, 12.9/14.6 MB
-  working set, 90.1/90.8 MB private, 0.00 % idle. Separate toolchain from the
-  0.4.15 MSVC row (60 / 159 / 158 ms, 90.5/91.1 MB); no speedup is claimed.
-  0.4.19 was not benchmarked.
+- Local Windows build: 18,464,768 B (Rust 1.100.1, MinGW GNU, 0.4.20), up
+  1,082,880 B from 0.4.19's 17,381,888 B (resvg 0.51 text stack,
+  windows-sys 0.101). Published 0.4.19 EXE: 17,193,984 B (Rust 1.89); 0.4.20
+  published size is in [[Kaelis Current State]]. No reduction is claimed.
+- `tools/bench.ps1`, five runs, 2026-12-31, local MinGW GNU builds, 0.4.19 →
+  0.4.20: CLI 62 → 62 ms (p95 85 → 101 ms), empty window 151 → 149 ms, 200 jars
+  151 → 149 ms, working set 15.7/13.1 → 14.6/16.8 MB, private 89.9/90.8 →
+  90.1/91.0 MB, 401/402 handles, 0.00 % idle on both. Flat within noise; the
+  only real delta is +1.08 MB binary size. Separate toolchain from the 0.4.15
+  MSVC row; no speedup is claimed.
 - Historical `bench-lite` memory: **18.9 MB**, down from 86.6 MB on 0.3.7.
   The site labels those 297 ms / 18.9 MB figures as the 0.4.6 bench-lite run.
 - Repo: https://github.com/fuvji/kaelis

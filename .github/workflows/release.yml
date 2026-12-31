@@ -23,12 +23,12 @@ jobs:
     name: Windows x64
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
-      # objc2 0.4.1, reached through winit 0.29, stopped compiling on newer
-      # rustc; 1.89.0 builds the GUI cold and satisfies uuid's 1.89 MSRV.
+      - uses: actions/checkout@v7
+      # One pinned compiler for CI, local builds and release. Current
+      # tray-icon and rfd releases need Rust 1.92 or newer.
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.89.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
 
       - name: Install NSIS
@@ -36,7 +36,7 @@ jobs:
 
       - name: Build and package
         shell: pwsh
-        run: ./tools/release.ps1 -Toolchain 1.89.0
+        run: ./tools/release.ps1 -Toolchain 1.100.1
 
       - name: Checksums
         shell: bash
@@ -45,7 +45,7 @@ jobs:
           sha256sum Kaelis.exe Kaelis-Setup.exe > SHA256SUMS-windows.txt
           cat SHA256SUMS-windows.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           if-no-files-found: error
@@ -62,10 +62,10 @@ jobs:
     # universal app without waiting for an arm64 runner.
     runs-on: macos-26-intel
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.89.0
+          toolchain: 1.100.1
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
 
@@ -81,7 +81,7 @@ jobs:
           shasum -a 256 Kaelis-macos-universal.zip Kaelis-macos-universal.dmg > SHA256SUMS-macos.txt
           cat SHA256SUMS-macos.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-universal
           if-no-files-found: error
@@ -94,16 +94,16 @@ jobs:
     name: Linux x64
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Window libraries
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 update
-          # The GUI links libxdo through its input crate on Linux.
-          sudo apt-get -o Acquire::Retries=3 install -y libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
+          # The tray menu and appindicator link GTK on Linux.
+          sudo apt-get -o Acquire::Retries=3 install -y libgtk-3-dev libayatana-appindicator3-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.89.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
 
       - name: Build
@@ -133,7 +133,7 @@ jobs:
           "$GITHUB_WORKSPACE/dist/Kaelis-linux-x64.AppImage" --appimage-extract >/dev/null
           ./squashfs-root/AppRun --version --json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-x64
           if-no-files-found: error
@@ -149,7 +149,7 @@ jobs:
     needs: [windows, macos, linux]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref }}
           # `git describe` needs the previous tag to build the compare link;
@@ -157,7 +157,7 @@ jobs:
           # `compare/...v0.4.3`.
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true

@@ -125,7 +125,7 @@ fn read_pack_icon<R: Read + Seek>(archive: &mut zip::ZipArchive<R>) -> Option<Ve
         if entry.is_dir() || entry.size() > ICON_BYTES {
             continue;
         }
-        let name = entry.name().to_ascii_lowercase();
+        let name = entry.name().ok()?.to_ascii_lowercase();
         let relative = name
             .strip_prefix("overrides/")
             .or_else(|| name.strip_prefix("client-overrides/"))
@@ -684,7 +684,7 @@ fn read_index<R: Read + Seek>(
     let mut found = None;
     for index in 0..archive.len() {
         let entry = archive.by_index(index)?;
-        if entry.name() != "modrinth.index.json" {
+        if entry.name()? != "modrinth.index.json" {
             continue;
         }
         if found.is_some() {
@@ -743,10 +743,11 @@ fn preflight_archive<R: Read + Seek>(
             return Err(MrpackError::TooLarge);
         }
         if is_symlink(&entry) {
-            return Err(MrpackError::Symlink(entry.name().to_owned()));
+            return Err(MrpackError::Symlink(entry.name()?.into_owned()));
         }
 
-        let name = entry.name();
+        let name = entry.name()?;
+        let name = name.as_ref();
         if index.is_none() {
             let relative = if entry.is_dir() {
                 if name.is_empty() {
@@ -853,7 +854,7 @@ where
             if entry.is_dir() {
                 continue;
             }
-            let archive_name = entry.name().to_owned();
+            let archive_name = entry.name()?.into_owned();
             let relative = archive_name
                 .strip_prefix("overrides/")
                 .or_else(|| archive_name.strip_prefix("client-overrides/"));
@@ -883,7 +884,7 @@ where
             if entry.is_dir() {
                 continue;
             }
-            let relative = entry.name().to_owned();
+            let relative = entry.name()?.into_owned();
             let destination = transaction.staged_destination(&relative)?;
             let mut output = std::fs::OpenOptions::new()
                 .write(true)

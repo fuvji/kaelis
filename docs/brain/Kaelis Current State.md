@@ -3,27 +3,27 @@ type: reference
 summary: Current Kaelis release, repo, site, dependency and open-item snapshot.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-30
+last_touched: 2026-12-31
 title: Kaelis Current State
 tags:
   - kaelis
   - state
 status: active
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Kaelis Current State
 
 > [!info] Snapshot
-> Current release **v0.4.19** (2026-12-30). A richer 14-facet aurora crystal
-> mark everywhere, Above normal game process priority (no Realtime or High),
-> fresh app captures and a rebuilt 26 s film on the Horizon-inspired single-page
-> site with real Minecraft screenshots and a fuvji · epufk developer card. Builds
-> on the 0.4.18 compact 960×600 window and content cleanup.
+> Current release **v0.4.20** (2026-12-31). Dependency refresh: zip 9.10.1,
+> tray-icon 0.29, rfd 0.18, resvg 0.51, qrcode 0.15, base64 0.23,
+> sha1/sha2/md-5 0.11, windows-sys 0.101, current compatible patches, CI actions
+> v7/v8 and Rust 1.100.1. No UI, copy or layout change; the 0.4.19 14-facet
+> aurora crystal, Above normal priority and compact 960×600 window stand.
 
 ## Repo
 
-- Working branch `main`, based on `75c341f` (v0.4.17, 2026-12-12).
+- Working branch `main`; latest tag `v0.4.20` (see release record below).
 - Private full-source mirror: **`fuvji/kaelis-backup`** (private, full history
   and tags; created 2026-12-30). The public `fuvji/kaelis` stays public because
   Releases and Pages serve the binaries and site.
@@ -31,6 +31,58 @@ updated: 2026-12-30
   17,188,864 B `e96f8b60…`, setup 6,034,482 B `516a9985…`, DMG 17,610,900 B
   `256ea0de…`, macOS ZIP 15,496,684 B `435ffc3d…`, deb 8,444,660 B `a45d57df…`,
   AppImage 11,147,768 B `2fe171be…`, tar.gz 11,145,628 B `f1e980b6…`.
+
+## 0.4.20
+
+- **Dependencies on current releases.** `zip` 2 → 9.10.1, `tray-icon` 0.19 →
+  0.29, `rfd` 0.15 → 0.18 (feature `tokio` dropped, `xdg-portal` kept),
+  `resvg` 0.48.1 → 0.51 (features `text`, `fontdb`), `qrcode` 0.14 → 0.15,
+  `base64` 0.22 → 0.23, `sha1` 0.10 → 0.11, `sha2` 0.10 → 0.11, `md-5` 0.10 →
+  0.11, `windows-sys` 0.61 → 0.101 in all four crates. `cargo update` moved
+  `tokio` 1.54.1 → 1.55.1, `rustls` 0.23.46 → 0.23.49, `mio` 1.2.4 → 1.2.6,
+  `webbrowser` 1.2.7 → 1.2.9, `serde`/`serde_json`, `zip`-related compression
+  crates and other compatible packages. Lock packages 634 → 625. Six Dependabot
+  PRs (#1–#6) are superseded by this release.
+- **Code changes.** zip 9 returns `ZipFile::name()` as a result: foreign
+  instance import, `.mrpack` install, portable import, mod metadata and native
+  extraction propagate or skip a non-UTF-8 entry name. resvg 0.51 renders SVG
+  text through `FontdbResolver` over the same lazily loaded system font
+  database (`render_svg_artwork` in `kaelis-gui/src/lib.rs`).
+- **Deferred on purpose.** `eframe`/`egui` stay on 0.28 (0.38 moves the App
+  trait to a root-UI `ui` plus hidden-window `logic` split, brings wgpu 30 and
+  needs Rust 1.95); `reqwest` stays on 0.12 (0.13 moves trust checks to
+  rustls-platform-verifier and needs an explicit crypto provider). Both are
+  roadmap items.
+- **Toolchain and CI.** CI and release pin Rust 1.100.1 (was 1.89.0) because
+  tray-icon 0.29 and rfd 0.18 need Rust 1.92 or newer. Action bumps:
+  `checkout` v7, `upload-artifact` v7, `download-artifact` v8,
+  `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5. tray-icon
+  0.29 drops the X11/XDo path, so `libxdo-dev` is gone from CI and release apt
+  installs and all Linux docs.
+- **Version strings.** `Cargo.toml` 0.4.20 (workspace), `Cargo.lock` four
+  kaelis packages 0.4.20, `site/index.html` `softwareVersion` and footer
+  `Kaelis · v0.4.20`, `site/llms.txt`, `site/sitemap.xml` `lastmod`
+  2026-12-31, README badge and `## What's new in 0.4.20`, CHANGELOG
+  `## 0.4.20` (absorbs the earlier `## Unreleased` mark-check entry).
+- **Local verification (2026-12-31).** Portable MinGW-w64 (gcc 16.2.0) +
+  rustc 1.100.1 GNU:
+  - `cargo fmt --all --check`: pass.
+  - `cargo clippy --workspace --all-targets -- -D warnings`: pass.
+  - `cargo test --workspace`: 316 passed, 0 failed, 6 ignored (181 api, 59 core,
+    62 gui, 14 launcher).
+  - `powershell -File tools/check-mark.ps1`: pass (mark untouched).
+  - `cargo build --release -p kaelis-launcher`: pass, 18,464,768 B local
+    binary (sha256 `a013a4e3…`), up 1,082,880 B from 0.4.19's 17,381,888 B.
+  - `tools/bench.ps1 -Exe target/baseline-0.4.19.exe -Runs 5` (baseline,
+    sha256 `9c0ccdf4…`): CLI 62.3 ms (p95 85.3), empty window 151.2 ms, WS
+    15.7 MB, private 89.9 MB, 401 handles, idle 0.00 %; 200 jars window
+    151.1 ms, WS 13.1 MB, private 90.8 MB, 401 handles, idle 0.00 %.
+  - `tools/bench.ps1 -Exe target/after-0.4.20.exe -Runs 5`: CLI 61.8 ms (p95
+    100.7, first sample cold), empty window 149.0 ms (first run cold 2,016 ms),
+    WS 14.6 MB, private 90.1 MB, 401 handles, idle 0.00 %; 200 jars window
+    149.1 ms (one 338 ms spike), WS 16.8 MB, private 91.0 MB, 402 handles,
+    idle 0.00 %. Startup, memory and idle are flat within noise; the only real
+    delta is +1.08 MB binary size. No speedup is claimed.
 
 ## 0.4.19
 
@@ -202,10 +254,14 @@ updated: 2026-12-30
 
 ## Bench
 
-- 0.4.19 was not benchmarked. The 0.4.18 MinGW GNU row (67 ms CLI, 169 ms
-  empty, 164 ms heavy, 12.9/14.6 MB working-set, 90.1/90.8 MB private, 0.00 %
-  idle) remains the latest local dataset and stays separate from the 0.4.15
-  MSVC row.
+- 2026-12-31, five runs, same host, local MinGW GNU builds, 0.4.19 baseline →
+  0.4.20: CLI 62.3 → 61.8 ms (p95 85.3 → 100.7 ms, one cold first sample),
+  empty window 151.2 → 149.0 ms, 200 jars 151.1 → 149.1 ms, working set
+  15.7/13.1 → 14.6/16.8 MB, private 89.9/90.8 → 90.1/91.0 MB, 401/402 handles,
+  0.00 % idle on both. Flat within noise; the only real delta is +1,082,880 B
+  binary size. Stays separate from the 0.4.15 MSVC row.
+- 0.4.18 row (2026-12-29, MinGW GNU): 67 ms CLI, 169 ms empty, 164 ms heavy,
+  12.9/14.6 MB working-set, 90.1/90.8 MB private, 0.00 % idle.
 - `tools/bench.ps1`, five runs, 2026-12-11, 0.4.15 MSVC local build: 60 ms CLI
   (p95 65 ms), 159 ms warm empty window, 158 ms with 200 jars, 90.5/91.1 MB
   private, 0.00 % idle. 0.4.14 control: 62 ms, 422 ms empty, 539 ms heavy,
@@ -241,16 +297,23 @@ updated: 2026-12-30
 
 ## Dependencies
 
-- CI and release pin Rust **1.89.0**. The workspace minimum stays 1.85.
-- `reqwest` uses rustls only; `socket2` pinned at 0.4.10. `libc` is Unix-only.
-- Six Dependabot PRs remain open and unmerged (#1–#6); 0.4.19 ships without
-  them.
+- CI and release pin Rust **1.100.1**, the same compiler local builds use
+  (moved from 1.89.0 in 0.4.20 for tray-icon 0.29 and rfd 0.18, Rust 1.92
+  MSRV). The workspace minimum stays 1.85.
+- Every crate outside `eframe`/`egui` 0.28 and `reqwest` 0.12 is on its current
+  release; `Cargo.lock` has 625 packages (was 634). `reqwest` uses rustls only;
+  `socket2` pinned at 0.4.10; `libc` is Unix-only.
+- The six Dependabot PRs (#1–#6) are superseded by 0.4.20 and closed.
 
 ## Open
 
-- Merge the six green Dependabot PRs with a later version bump.
-- Same-toolchain comparison (0.4.15/0.4.17/0.4.18/0.4.19) if a speed claim is
-  ever wanted; 0.4.19 priority change was not benchmarked.
+- Migrate `eframe`/`egui` 0.28 → 0.38 (root-UI `App::ui` plus hidden-window
+  `App::logic`, wgpu 30, Rust 1.95 MSRV) with a size and startup measurement.
+- Migrate `reqwest` 0.12 → 0.13 (explicit rustls crypto provider,
+  rustls-platform-verifier trust) with a network verification.
+- Same-toolchain comparison (0.4.15/0.4.17/0.4.18/0.4.19/0.4.20) if a speed
+  claim is ever wanted; 0.4.20 is flat, and the 0.4.19 priority change was not
+  benchmarked. A frame-pacing check of Above normal is still open.
 - Run one real version switch on a test instance (not user data).
 - Confirm a second Content search replaces the first page in the running app.
 - Windows 10 `SetWindowRgn` rounded region still needs a real desktop check.

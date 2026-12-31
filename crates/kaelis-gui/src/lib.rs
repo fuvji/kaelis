@@ -13955,11 +13955,13 @@ fn looks_like_svg(bytes: &[u8]) -> bool {
 /// rendered, so a document-sized drawing cannot allocate a canvas.
 fn render_svg_artwork(bytes: &[u8], edge: u32) -> Result<image::RgbaImage, String> {
     use resvg::tiny_skia;
-    let options = resvg::usvg::Options {
-        fontdb: svg_fonts(),
+    static FONTS: std::sync::OnceLock<resvg::usvg::FontdbResolver> = std::sync::OnceLock::new();
+    let fonts = FONTS.get_or_init(|| resvg::usvg::FontdbResolver::new(svg_fonts));
+    let resolvers = resvg::usvg::Resolvers {
+        font: fonts,
         ..Default::default()
     };
-    let tree = resvg::usvg::Tree::from_data(bytes, &options)
+    let tree = resvg::usvg::Tree::from_data(bytes, &resvg::usvg::Options::default(), &resolvers)
         .map_err(|error| format!("The SVG could not be read: {error}"))?;
     let size = tree.size();
     let (width, height) = (size.width(), size.height());

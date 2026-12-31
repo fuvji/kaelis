@@ -3,14 +3,14 @@ type: reference
 summary: Kaelis product page layout, scene gallery, preview dialog, motion and benchmark lab.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-29
+last_touched: 2026-12-31
 title: Kaelis Web System
 tags:
   - kaelis
   - web
   - design
 status: active
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Kaelis Web System
@@ -18,6 +18,14 @@ updated: 2026-12-29
 One inline HTML document in `site/index.html`. No framework, webfont, analytics,
 cookie or third-party request. The download picker is local JavaScript; every
 artifact row is a direct link when scripting is off.
+
+## 0.4.20 structure
+
+0.4.20 is a dependency-release bump: the page markup, copy and assets stay as
+in 0.4.19. Only the version strings (`softwareVersion`, footer `Kaelis · v0.4.20`,
+`llms.txt`), the `sitemap.xml` `lastmod` (2026-12-31) and the hydrated
+download sizes and hashes change. The header, footer, icons and app keep the
+14-facet aurora crystal; the mark check still passes unchanged.
 
 ## 0.4.19 structure
 
