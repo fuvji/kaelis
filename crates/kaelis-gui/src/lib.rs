@@ -1339,6 +1339,9 @@ fn install_style(context: &egui::Context) {
 }
 
 impl KaelisApp {
+    // One constructor takes every start-up input the launcher already owns:
+    // two retry closures share this exact shape across renderer attempts.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         creation: &eframe::CreationContext<'_>,
         http: reqwest::Client,

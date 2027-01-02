@@ -431,7 +431,7 @@ pub(crate) fn disable_fullscreen_optimizations() {
         )
     };
     let mut existing = String::new();
-    if sized == ERROR_SUCCESS && kind == REG_SZ && bytes >= 2 && bytes <= 4096 {
+    if sized == ERROR_SUCCESS && kind == REG_SZ && (2..=4096).contains(&bytes) {
         let mut buffer = vec![0_u16; (bytes as usize).div_ceil(2)];
         let mut read = bytes;
         // SAFETY: `buffer` holds at least `bytes` bytes and the length matches.
