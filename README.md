@@ -190,6 +190,12 @@ the OS credential store; the access token stays in zeroising memory.
   instead of leaving workers running; the scan cache keeps at most 8 instances
   and never evicts the selected one; folder removal retries briefly on Windows
   while handles close.
+- **Numbers (0.4.23 vs 0.4.22, CI Windows exe, 5 runs).** EXE 11,447,808 B
+  vs 11,389,952 B (+0.51 %); setup 4,596,004 B vs 4,578,677 B (+0.38 %).
+  Private memory 90.4 vs 95.1 MB empty and 91.1 vs 95.4 MB with 200 mods
+  (−4.5 %); handles 406 vs 425; idle CPU 0.00 %; GUI window 168 vs 221 ms
+  (200 mods 167 vs 173 ms); CLI 72 vs 70 ms. Startup and memory are lower;
+  the 58 KB EXE growth is the new cancel and selection code.
 
 ## What's new in 0.4.22
 

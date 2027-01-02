@@ -48,6 +48,12 @@ Every released change, newest first. The product page keeps only the latest.
   launch (ignored): real instance moved from 26.4.1 to 1.21.8 through repair
   and launched; gui: selection click/Ctrl/Shift/Select all/prune, paste naming,
   move, and managed Java clearing on version change.
+- **Numbers (0.4.23 vs 0.4.22, CI Windows exe, 5 runs).** EXE 11,447,808 B
+  vs 11,389,952 B (+0.51 %); setup 4,596,004 B vs 4,578,677 B (+0.38 %).
+  Private memory 90.4 vs 95.1 MB empty and 91.1 vs 95.4 MB with 200 mods
+  (−4.5 %); handles 406 vs 425; GUI window 168 vs 221 ms (200 mods 167 vs
+  173 ms); CLI 72 vs 70 ms; idle CPU 0.00 %. The 58 KB EXE growth is the new
+  cancel and selection code.
 
 ## 0.4.22
 

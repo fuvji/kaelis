@@ -36,31 +36,28 @@ copy it into Obsidian with
 
 ## Current snapshot
 
-- Current release: **v0.4.22** (2027-01-02) — see [[Kaelis Current State]]
+- Current release: **v0.4.23** (2027-01-02) — see [[Kaelis Current State]]
   for the tag, run IDs and asset digests.
-- Workspace: **0.4.22** — text editing buttons (Select all, Copy, Cut, Paste)
-  and Ctrl/Cmd + A/C/X/V in every text field; clipboard file paste with full
-  path in path fields; preload thread for instances/cards/accounts/automation,
-  Windows tray host thread, DWM frame work off the UI thread, staged quiet
-  updates on Windows, scanline icon rasteriser, DPI-aware manifest. Built on
-  the 0.4.21 size profile and the 0.4.20 libraries (`zip` 9.10.1,
-  `tray-icon` 0.29, `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23,
-  `sha1`/`sha2`/`md-5` 0.11, `windows-sys` 0.101, Rust 1.100.1; `eframe`/`egui`
-  0.28 and `reqwest` 0.12 stay for separate migrations).
-- Product page: https://fuvji.github.io/kaelis/ (0.4.22 copy on main; the live
+- Workspace: **0.4.23** — Erase cancels a live install/download and removes the
+  partial tree with no temp files; version changes rebuild the classpath from
+  the version manifest, drop a mismatched managed Java and re-check repair
+  stages; installed content gets a real selection model (accent wash + rail,
+  Ctrl/Shift click, Select all, count strip with Enable/Disable/Copy/Cut/Erase/
+  Clear/Paste, non-overwriting paste); download batches stop on first error,
+  scan cache holds 8, erase retries. Same 0.4.21 size profile and libraries as
+  0.4.22 (Rust 1.100.1; `eframe`/`egui` 0.28 and `reqwest` 0.12 stay for
+  separate migrations).
+- Product page: https://fuvji.github.io/kaelis/ (0.4.23 copy on main; the live
   copy is hydrated from the release).
 - Private full-source mirror: `fuvji/kaelis-backup` (private repository, full
   history and tags). The public `fuvji/kaelis` stays public because Releases and
   Pages serve the site and binaries.
 - Standing rule: every finished change is committed, released, verified on the
   live page and mirrored to the private backup.
-- Published Windows EXE: **0.4.22 = 11,389,952 B** (+20,480 B / +0.18 % vs
-  0.4.21's 11,369,472 B, which was −6,323,200 B / −35.7 % vs 0.4.20's
-  17,692,672 B). Setup 4,578,677 B, DMG 12,759,307 B, macOS ZIP 11,095,371 B,
-  deb 5,976,042 B, AppImage 7,760,376 B, tar.gz 7,334,239 B (each +0.05–0.19 %
-  vs 0.4.21; the libraries and size profile are unchanged). Local clippy is
-  not installed on this host and the local release build did not finish; CI is
-  the build and lint gate.
+- Published Windows EXE: **0.4.23 = 11,447,808 B** (+57,856 B / +0.51 % vs
+  0.4.22's 11,389,952 B); setup 4,596,004 B (+17,327 B / +0.38 %). Other
+  artifact sizes in [[Kaelis Current State]]. Local clippy is not installed on
+  this host; CI is the lint gate. Local GNU 1.101.0 release exe was 11,876,352 B.
 - `tools/bench.ps1`, five runs, 2026-12-31, **published EXEs** (MSVC CI builds)
   on one host, 0.4.19 / 0.4.20 / 0.4.21: CLI 59.9 / 62.0 / 62.1 ms; 200-jar
   window 138.7 / 145.7 / 150.0 ms (0.4.21 clean samples 141.5–154 ms); private

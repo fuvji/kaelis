@@ -15,18 +15,17 @@ updated: 2027-01-02
 # Kaelis Current State
 
 > [!info] Snapshot
-> Current release **v0.4.22** (2027-01-02). Text-editing release on the 0.4.21
-> size profile: Select all / Copy / Cut / Paste buttons under every text field
-> and Ctrl/Cmd + A/C/X/V in every field, clipboard file paste, preload and tray
-> host threads, off-thread DWM frame, staged quiet updates and a scanline icon.
-> Published EXE 11,389,952 B, up 20,480 B (+0.18 %) from 0.4.21's 11,369,472 B;
-> the other artifacts moved +0.05–0.19 %. No bar, rail or layout change; the
-> 0.4.19 14-facet aurora crystal, Above normal priority and compact 960×600
-> window stand.
+> Current release **v0.4.23** (2027-01-02). Erase cancels a live download and
+> removes the partial tree with no temp files; version changes launch cleanly
+> (manifest classpath, stale managed Java cleared, repair re-check); installed
+> content lists have a real selection model with a compact action strip. On the
+> 0.4.21 size profile: published EXE 11,447,808 B (+57,856 B / +0.51 % vs
+> 0.4.22's 11,389,952 B), setup 4,596,004 B (+0.38 %). Private memory −4.5 %
+> (90.4 vs 95.1 MB empty) and GUI window 168 vs 221 ms (CI exe, 5 runs).
 
 ## Repo
 
-- Working branch `main`; latest tag `v0.4.22` (see release record below).
+- Working branch `main`; latest tag `v0.4.23` (see release record below).
 
 ## 0.4.23
 
