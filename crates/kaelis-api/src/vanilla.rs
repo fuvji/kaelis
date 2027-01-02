@@ -2,7 +2,9 @@
 //! checksum-verified and written under the instance root before metadata makes
 //! the version visible to the launcher.
 
-use super::downloader::{DownloadError, DownloadTask, download_all_with_progress};
+use super::downloader::{
+    CancelFlag, DownloadError, DownloadTask, download_all_with_progress_cancellable,
+};
 use super::versions::VersionEntry;
 use serde::Deserialize;
 use serde_json::Value;
@@ -696,6 +698,23 @@ pub async fn install_vanilla<F>(
 where
     F: Fn(InstallProgress) + Send + Sync + 'static,
 {
+    install_vanilla_cancellable(client, version, root, progress, &CancelFlag::new()).await
+}
+
+/// [`install_vanilla`] with a cooperative stop flag. A cancel between phases
+/// or between chunks returns [`DownloadError::Cancelled`] at once; every
+/// staging file already on disk is removed by its guard and the version
+/// metadata is never written, so a cancelled root is never launchable.
+pub async fn install_vanilla_cancellable<F>(
+    client: &reqwest::Client,
+    version: VersionEntry,
+    root: PathBuf,
+    progress: F,
+    cancel: &CancelFlag,
+) -> Result<(), VanillaInstallError>
+where
+    F: Fn(InstallProgress) + Send + Sync + 'static,
+{
     let progress = Arc::new(progress);
     progress(InstallProgress::Resolving);
     if !valid_version_id(&version.id) {
@@ -711,6 +730,9 @@ where
     // new one; it is written again only after every file is in place.
     let _ = std::fs::remove_file(complete_marker_path(&root, &version.id));
     let metadata_bytes = fetch_json(client, version_url.as_str()).await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     let metadata: Value = serde_json::from_slice(&metadata_bytes)?;
     let metadata_id = metadata
         .get("id")
@@ -730,7 +752,17 @@ where
         Arc::clone(&last),
         |completed, total| InstallProgress::DownloadingLibraries { completed, total },
     );
-    download_all_with_progress(client, libraries, DOWNLOAD_CONCURRENCY, library_progress).await?;
+    download_all_with_progress_cancellable(
+        client,
+        libraries,
+        DOWNLOAD_CONCURRENCY,
+        library_progress,
+        cancel,
+    )
+    .await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
 
     progress(InstallProgress::DownloadingAssetIndex);
     let asset_index_info = metadata
@@ -762,7 +794,11 @@ where
     if let Some(size) = asset_index_info.get("size").and_then(Value::as_u64) {
         asset_index_task = asset_index_task.with_size(size);
     }
-    download_all_with_progress(client, vec![asset_index_task], 1, |_, _| {}).await?;
+    download_all_with_progress_cancellable(client, vec![asset_index_task], 1, |_, _| {}, cancel)
+        .await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     let asset_index_bytes = tokio::fs::read(&asset_index_path).await?;
     if asset_index_bytes.len() > MAX_METADATA_BYTES {
         return Err(VanillaInstallError::Invalid("asset index size"));
@@ -774,7 +810,17 @@ where
     let asset_progress = throttled_progress(Arc::clone(&progress), last, |completed, total| {
         InstallProgress::DownloadingAssets { completed, total }
     });
-    download_all_with_progress(client, assets, DOWNLOAD_CONCURRENCY, asset_progress).await?;
+    download_all_with_progress_cancellable(
+        client,
+        assets,
+        DOWNLOAD_CONCURRENCY,
+        asset_progress,
+        cancel,
+    )
+    .await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
 
     progress(InstallProgress::DownloadingClient);
     let client_info = metadata
@@ -799,13 +845,19 @@ where
     if let Some(size) = client_info.get("size").and_then(Value::as_u64) {
         client_task = client_task.with_size(size);
     }
-    download_all_with_progress(client, vec![client_task], 1, |_, _| {}).await?;
+    download_all_with_progress_cancellable(client, vec![client_task], 1, |_, _| {}, cancel).await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
 
     let root_for_assets = root.clone();
     progress(InstallProgress::MaterializingAssets);
     tokio::task::spawn_blocking(move || materialize_legacy_assets(&root_for_assets, &asset_index))
         .await
         .map_err(|error| VanillaInstallError::Join(error.to_string()))??;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
 
     progress(InstallProgress::Finalizing);
     let metadata_path = safe_destination(
@@ -853,6 +905,104 @@ mod tests {
         assert!(valid_version_id("26.3-snapshot-1"));
         assert!(!valid_version_id("../outside"));
         assert!(!valid_version_id("with space"));
+    }
+
+    #[tokio::test]
+    #[ignore = "downloads real Minecraft metadata from Mojang"]
+    async fn a_cancelled_install_stops_mid_download_and_leaves_no_temp_files() {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap();
+        let manifest = crate::versions::fetch_manifest(&client).await.unwrap();
+        let entry = manifest
+            .versions
+            .iter()
+            .find(|version| version.id == "1.20.4")
+            .or_else(|| {
+                manifest
+                    .versions
+                    .iter()
+                    .find(|version| version.kind == "release")
+            })
+            .unwrap()
+            .clone();
+        let root = std::env::temp_dir().join(format!(
+            "kaelis-vanilla-cancel-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let cancel = CancelFlag::new();
+        let progress_flag = cancel.clone();
+        let timer_flag = cancel.clone();
+        let timer = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+            timer_flag.cancel();
+        });
+        let started = std::time::Instant::now();
+        // Cancel after the first library lands, while the rest of that batch
+        // is still in flight: the transfer is genuinely in progress.
+        let result = install_vanilla_cancellable(
+            &client,
+            entry,
+            root.clone(),
+            move |progress| {
+                if matches!(
+                    progress,
+                    InstallProgress::DownloadingLibraries { completed, .. } if completed >= 1
+                ) {
+                    progress_flag.cancel();
+                }
+            },
+            &cancel,
+        )
+        .await;
+        let elapsed = started.elapsed();
+        timer.abort();
+        match result {
+            Err(VanillaInstallError::Download(DownloadError::Cancelled)) => {}
+            other => panic!("expected a cancel, got {other:?}"),
+        }
+        assert!(
+            elapsed < std::time::Duration::from_secs(10),
+            "cancel took too long: {elapsed:?}"
+        );
+        // No staging file of any kind survives under the instance root.
+        let mut pending = vec![root.clone()];
+        let mut leftovers = Vec::new();
+        while let Some(dir) = pending.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    pending.push(path);
+                    continue;
+                }
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                if name.contains(".part") || name.contains(".tmp") || name.contains(".kaelis-") {
+                    leftovers.push(path.display().to_string());
+                }
+            }
+        }
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
+        // A partial install must not publish version metadata either.
+        assert!(
+            !root
+                .join("versions")
+                .join("1.20.4")
+                .join("1.20.4.json")
+                .exists()
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -262,36 +262,6 @@ fn maven_native_classifier_matches(classifier: &str) -> bool {
     }
 }
 
-fn collect_jars(root: &Path, output: &mut Vec<PathBuf>) -> Result<(), std::io::Error> {
-    if !root.exists() {
-        return Ok(());
-    }
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(directory) = pending.pop() {
-        for item in std::fs::read_dir(directory)? {
-            let item = item?;
-            let file_type = item.file_type()?;
-            if file_type.is_symlink() {
-                continue;
-            }
-            let path = item.path();
-            if file_type.is_dir() {
-                pending.push(path);
-            } else if file_type.is_file()
-                && path.extension().is_some_and(|extension| extension == "jar")
-            {
-                // Natives jars belong on the classpath: since LWJGL 3.3 the
-                // native libraries are loaded either from `java.library.path`
-                // or, as a fallback, from their jar on the classpath. Excluding
-                // them produced `UnsatisfiedLinkError: Failed to locate
-                // library: lwjgl.dll` on every modern version.
-                output.push(path);
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Classpath entries named by a version document, in document order.
 ///
 /// Forge and NeoForge expect the launcher's merged classpath: the vanilla
@@ -625,9 +595,12 @@ fn prepare_launch_plan(
     let sequence = NATIVE_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let native_dir = native_directory(&version, &libraries_root, &native_root, sequence)?;
 
-    // Vanilla and Fabric-family launches keep the whole libraries tree on the
-    // classpath. Forge and NeoForge get the merged profile classpath their own
-    // installer and launcher expect.
+    // Every launch gets the classpath its own version document names, then the
+    // loader's own libraries, in that order. Scanning the whole `libraries/`
+    // tree used to put a previous version's jars on the classpath after an
+    // instance changed Minecraft version: the old ASM or datafixer classes
+    // sorted first and the game died with NoSuchMethodError. The manifest list
+    // is also much shorter, so building the command line reads fewer folders.
     let loader_is_forge = loader_install.as_ref().is_some_and(|install| {
         matches!(
             install.loader.to_ascii_lowercase().as_str(),
@@ -635,33 +608,28 @@ fn prepare_launch_plan(
         )
     });
     let mut jars = Vec::new();
-    if loader_is_forge {
-        collect_version_jars(&version, &libraries_root, &mut jars);
-        if let Some(install) = &loader_install {
-            for relative in &install.library_paths {
-                let path = libraries_root.join(relative);
-                if path.is_file() {
-                    jars.push(path);
-                }
-            }
-            // Modern Forge loads its patched client jar through
-            // `-DlibraryDirectory`; adding the vanilla client jar as well would
-            // put two copies of the game classes on the classpath.
-            if !install.main_class.contains("bootstraplauncher") {
-                jars.push(client_jar);
+    collect_version_jars(&version, &libraries_root, &mut jars);
+    if let Some(install) = &loader_install {
+        for relative in &install.library_paths {
+            let path = libraries_root.join(relative);
+            if path.is_file() {
+                jars.push(path);
             }
         }
+        // Modern Forge loads its patched client jar through
+        // `-DlibraryDirectory`; adding the vanilla client jar as well would
+        // put two copies of the game classes on the classpath.
+        let bootstraplauncher = loader_is_forge && install.main_class.contains("bootstraplauncher");
+        if !bootstraplauncher {
+            jars.push(client_jar);
+        }
     } else {
-        collect_jars(&libraries_root, &mut jars)?;
         jars.push(client_jar);
     }
-    // Forge's own order (vanilla libraries, then the profile's) is what its
-    // installer validated; sorting could put a stale ASM ahead of the version
-    // it chose. Exact duplicates are adjacent, so dedup alone is enough.
-    if !loader_is_forge {
-        jars.sort();
-    }
-    jars.dedup();
+    // The manifest order is the order the game expects; a loader may repeat a
+    // library, so keep the first name of each path and drop the rest.
+    let mut seen = std::collections::HashSet::with_capacity(jars.len());
+    jars.retain(|path| seen.insert(path.clone()));
     let classpath = std::env::join_paths(&jars).map_err(|_| LaunchError::ClasspathTooLong)?;
     let classpath_string = classpath.to_string_lossy().into_owned();
     let user_type = match identity.account_type {
@@ -1659,24 +1627,336 @@ mod tests {
 
     #[test]
     fn natives_jars_stay_on_the_classpath() {
+        // The version document names both the API jar and the classifier jar
+        // that carries the native libraries. Both must stay on the classpath:
+        // since LWJGL 3.3 the natives load from their jar when
+        // `java.library.path` has no extracted copy, and leaving the classifier
+        // off produced `UnsatisfiedLinkError: Failed to locate library`.
         let sequence = TEST_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let root = std::env::temp_dir().join(format!(
             "kaelis-classpath-natives-{}-{sequence}",
             std::process::id()
         ));
-        let jars = root.join("org/lwjgl/lwjgl/3.3.3");
+        let libraries = root.join("libraries");
+        let jars = libraries.join("org/lwjgl/lwjgl/3.3.3");
         std::fs::create_dir_all(&jars).unwrap();
         for name in ["lwjgl-3.3.3.jar", "lwjgl-3.3.3-natives-windows.jar"] {
             std::fs::write(jars.join(name), b"jar").unwrap();
         }
+        let version = serde_json::json!({
+            "libraries": [
+                {"name": "org.lwjgl:lwjgl:3.3.3", "downloads": {"artifact": {
+                    "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3.jar"}}},
+            ]
+        });
         let mut collected = Vec::new();
-        collect_jars(&root, &mut collected).unwrap();
-        let _ = std::fs::remove_dir_all(&root);
-
-        assert_eq!(
-            collected.len(),
-            2,
-            "both the API and natives jar are needed"
+        collect_version_jars(&version, &libraries, &mut collected);
+        assert!(
+            collected
+                .iter()
+                .any(|path| path.ends_with("lwjgl-3.3.3.jar")),
+            "the API jar is missing: {collected:?}"
         );
+        // A native classifier library, the shape modern manifests use.
+        let classified = serde_json::json!({
+            "libraries": [{
+                "name": "org.lwjgl:lwjgl:3.3.3:natives-windows",
+                "rules": [{"action": "allow", "os": {"name": "windows"}}],
+                "downloads": {"artifact": {
+                    "path": "org/lwjgl/lwjgl/3.3.3/lwjgl-3.3.3-natives-windows.jar"}}
+            }]
+        });
+        let mut natives = Vec::new();
+        collect_version_jars(&classified, &libraries, &mut natives);
+        assert_eq!(
+            natives,
+            if cfg!(target_os = "windows") {
+                vec![jars.join("lwjgl-3.3.3-natives-windows.jar")]
+            } else {
+                Vec::new()
+            },
+            "the native classifier jar must follow the platform rule"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_version_change_leaves_the_old_versions_jars_off_the_classpath() {
+        // An instance that moved from 1.20.1 to 1.21.1 still has both sets of
+        // jars under `libraries/`. Only the jars the current version document
+        // names may reach the JVM; the stale copy used to shadow the new one.
+        let sequence = TEST_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "kaelis-classpath-switch-{}-{sequence}",
+            std::process::id()
+        ));
+        let libraries = root.join("libraries");
+        for (dir, file) in [
+            (
+                "com/mojang/datafixerupper/6.0.8",
+                "datafixerupper-6.0.8.jar",
+            ),
+            (
+                "com/mojang/datafixerupper/8.0.16",
+                "datafixerupper-8.0.16.jar",
+            ),
+        ] {
+            let path = libraries.join(dir).join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"jar").unwrap();
+        }
+        let version = serde_json::json!({
+            "libraries": [{"name": "com.mojang:datafixerupper:8.0.16", "downloads": {
+                "artifact": {"path": "com/mojang/datafixerupper/8.0.16/datafixerupper-8.0.16.jar"}}}]
+        });
+        let mut collected = Vec::new();
+        collect_version_jars(&version, &libraries, &mut collected);
+        assert_eq!(collected.len(), 1, "only the manifest jar: {collected:?}");
+        assert!(
+            collected[0].ends_with("datafixerupper-8.0.16.jar"),
+            "the new version's jar must win: {collected:?}"
+        );
+        assert!(
+            !collected
+                .iter()
+                .any(|path| path.to_string_lossy().contains("6.0.8")),
+            "the previous version's jar must stay off the classpath"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Real-data version-change check. Prepare a temporary data directory that
+    /// holds one real instance, then run:
+    /// `KAELIS_REAL_TEST_DATA=<dir> KAELIS_REAL_INSTANCE_ID=<id> \
+    ///  KAELIS_REAL_TARGET_VERSION=1.21.8 KAELIS_REAL_LAUNCH_SECONDS=15 \
+    ///  cargo test -p kaelis-api --lib real_version_change -- --ignored --nocapture`
+    ///
+    /// The instance is moved to the target version the way the editor does
+    /// (managed Java path cleared, record saved), repaired through the real
+    /// Mojang pipeline, then its launch plan is checked file by file and the
+    /// game is actually started for the requested number of seconds.
+    #[tokio::test]
+    #[ignore = "needs a prepared real instance in KAELIS_REAL_TEST_DATA"]
+    async fn real_version_change_repairs_and_launches() {
+        let Ok(data_dir) = std::env::var("KAELIS_REAL_TEST_DATA") else {
+            return;
+        };
+        let target_version =
+            std::env::var("KAELIS_REAL_TARGET_VERSION").unwrap_or_else(|_| "1.21.8".to_owned());
+        let instance_id =
+            std::env::var("KAELIS_REAL_INSTANCE_ID").unwrap_or_else(|_| "real-change".to_owned());
+        let launch_seconds: u64 = std::env::var("KAELIS_REAL_LAUNCH_SECONDS")
+            .ok()
+            .and_then(|seconds| seconds.parse().ok())
+            .unwrap_or(0);
+        // SAFETY: this ignored test runs alone; no other thread reads the
+        // environment while it points the launcher at the prepared data dir.
+        unsafe {
+            std::env::set_var("KAELIS_DATA_DIR", &data_dir);
+        }
+        let mut instance = Instance::load(&instance_id).expect("prepared instance record");
+        let previous_version = instance.mc_version.clone();
+        assert_ne!(previous_version, target_version);
+        // Step 1: the editor saves the new version and clears a managed Java
+        // path, exactly like `clear_stale_managed_java` in the window.
+        instance.mc_version = target_version.clone();
+        if instance
+            .java_path
+            .as_ref()
+            .is_some_and(|path| path.starts_with(instance.root.join("runtime")))
+        {
+            instance.java_path = None;
+        }
+        instance.save().expect("save changed instance");
+        // Step 2: health check sees the gap, repair fills it from Mojang.
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap();
+        let before = crate::health::check(&instance);
+        println!("before repair: {}", before.summary());
+        assert!(!before.ready(), "the changed version needs repair");
+        let report = crate::health::repair(&client, &mut instance, |_| {})
+            .await
+            .expect("repair from Mojang");
+        println!("repair: {}", report.summary());
+        let after = crate::health::check(&instance);
+        assert!(after.ready(), "still not ready: {}", after.summary());
+        let java = crate::runtime::resolve_java(&instance).expect("resolved java");
+        println!("resolved java: {}", java.display());
+        // 1.21.8 names java-runtime-delta (major 21); the old instance had a
+        // Java 25 runtime path saved from 26.4.1 and must not reuse it.
+        let java_text = java.to_string_lossy().replace('\\', "/");
+        if target_version.starts_with("1.21") {
+            assert!(
+                !java_text.contains("java-runtime-epsilon")
+                    && (java_text.contains("java-runtime-delta") || java_text.contains("/21.")),
+                "wrong runtime after version change: {}",
+                java.display()
+            );
+        }
+        // Step 3: the files the new version manifest names all exist.
+        let version_dir = instance.root.join("versions").join(&target_version);
+        let version_json_path = version_dir.join(format!("{target_version}.json"));
+        let version_json: Value =
+            serde_json::from_slice(&std::fs::read(&version_json_path).unwrap()).unwrap();
+        assert_eq!(
+            version_json.get("id").and_then(Value::as_str),
+            Some(target_version.as_str())
+        );
+        let client_jar = version_dir.join(format!("{target_version}.jar"));
+        assert!(client_jar.is_file(), "client jar missing");
+        let asset_index = version_json
+            .pointer("/assetIndex/id")
+            .and_then(Value::as_str)
+            .expect("asset index id");
+        assert!(
+            instance
+                .root
+                .join("assets")
+                .join("indexes")
+                .join(format!("{asset_index}.json"))
+                .is_file(),
+            "asset index missing"
+        );
+        let libraries_root = instance.root.join("libraries");
+        for library in version_json["libraries"].as_array().unwrap() {
+            if !library_allowed(library) {
+                continue;
+            }
+            let Some(path) = library
+                .pointer("/downloads/artifact/path")
+                .and_then(Value::as_str)
+            else {
+                continue;
+            };
+            let file = libraries_root.join(path);
+            assert!(file.is_file(), "library missing: {}", file.display());
+        }
+        // Step 4: the launch plan uses the new version's files and arguments.
+        let identity = LaunchIdentity::offline(
+            "Probe".to_owned(),
+            "00000000-0000-0000-0000-000000000000".to_owned(),
+        );
+        let plan = prepare_launch_plan(&instance, &identity).expect("launch plan");
+        assert_eq!(plan.java, java, "plan must use the resolved runtime");
+        let args: Vec<String> = plan
+            .args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let flag_value = |flag: &str| -> Option<String> {
+            args.iter()
+                .position(|arg| arg == flag)
+                .and_then(|index| args.get(index + 1).cloned())
+        };
+        let main_class = version_json
+            .get("mainClass")
+            .and_then(Value::as_str)
+            .expect("main class");
+        assert!(
+            args.iter().any(|arg| arg == main_class),
+            "main class {main_class} missing from args"
+        );
+        let classpath = flag_value("-cp")
+            .or_else(|| {
+                args.iter()
+                    .find_map(|arg| arg.strip_prefix("-Djava.class.path=").map(str::to_owned))
+            })
+            .expect("classpath argument");
+        let classpath_entries: Vec<PathBuf> = std::env::split_paths(&classpath).collect();
+        assert!(
+            classpath_entries.iter().any(|path| path == &client_jar),
+            "new client jar missing from classpath"
+        );
+        assert!(
+            classpath_entries.iter().all(|path| path.is_file()),
+            "classpath names a missing file"
+        );
+        // The old version's jars stay off the classpath: compare the shared
+        // datafixer library path of the previous manifest with the new one.
+        let old_json_path = instance
+            .root
+            .join("versions")
+            .join(&previous_version)
+            .join(format!("{previous_version}.json"));
+        if let Ok(old_bytes) = std::fs::read(&old_json_path)
+            && let Ok(old_json) = serde_json::from_slice::<Value>(&old_bytes)
+        {
+            let datafixer = |json: &Value| -> Option<PathBuf> {
+                json["libraries"].as_array()?.iter().find_map(|library| {
+                    let path = library
+                        .pointer("/downloads/artifact/path")
+                        .and_then(Value::as_str)?;
+                    path.contains("datafixerupper")
+                        .then(|| libraries_root.join(path))
+                })
+            };
+            if let (Some(old_jar), Some(new_jar)) = (datafixer(&old_json), datafixer(&version_json))
+            {
+                if old_jar != new_jar {
+                    assert!(
+                        classpath_entries.contains(&new_jar)
+                            && !classpath_entries.contains(&old_jar),
+                        "stale datafixer jar from {previous_version} is still on the classpath"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            flag_value("--version").as_deref(),
+            Some(target_version.as_str())
+        );
+        assert_eq!(flag_value("--assetIndex").as_deref(), Some(asset_index));
+        assert_eq!(
+            flag_value("--gameDir").as_deref(),
+            Some(instance.root.to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            flag_value("--assetsDir").as_deref(),
+            Some(instance.root.join("assets").to_string_lossy().as_ref())
+        );
+        println!(
+            "launch plan OK: {main_class}, {} classpath entries",
+            classpath_entries.len()
+        );
+        // Step 5: really start the game when asked to.
+        if launch_seconds > 0 {
+            let _ = kaelis_core::running::clear(&instance_id);
+            let log = EphemeralLog::new(20_000);
+            let (stop_sender, stop_receiver) = tokio::sync::watch::channel(false);
+            let log_for_run = log.clone();
+            let run = tokio::spawn(async move {
+                run_instance(
+                    instance,
+                    identity,
+                    log_for_run,
+                    |pid| println!("game started, pid {pid}"),
+                    Some(stop_receiver),
+                )
+                .await
+            });
+            tokio::time::sleep(std::time::Duration::from_secs(launch_seconds)).await;
+            if run.is_finished() {
+                let outcome = run.await.unwrap();
+                let lines = log.snapshot();
+                panic!(
+                    "game exited before {launch_seconds}s: {outcome:?}\n{}",
+                    lines.join("\n")
+                );
+            }
+            let _ = stop_sender.send(true);
+            let outcome = tokio::time::timeout(std::time::Duration::from_secs(20), run)
+                .await
+                .expect("game did not stop")
+                .unwrap();
+            println!("game stayed up {launch_seconds}s, then stopped: {outcome:?}");
+            let lines = log.snapshot();
+            let tail: Vec<&String> = lines.iter().rev().take(8).collect();
+            for line in tail.into_iter().rev() {
+                println!("game log: {line}");
+            }
+        }
+        let _ = data_dir;
     }
 }

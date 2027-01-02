@@ -16,7 +16,11 @@ updated: 2026-12-30
 
 ## Version line
 
-- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.22 is the current release.
+- 0.4.6 resumed the requested **0.4.x** numbering; 0.4.23 is the current release.
+- 0.4.23: Erase cancels a live download cooperatively (no abort-only path) and
+  waits for the worker handle before deleting; launch classpath comes from the
+  version manifest in order, never a whole-`libraries/` walk; content selection
+  stays per instance + channel and never overwrites on paste.
 - 0.5.0 and 0.6.0 tags/releases remain published as history; do not delete them.
 - A version bump needs launcher code. A web-only or brain-only pass does not
   invent one.

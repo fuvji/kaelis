@@ -1,11 +1,12 @@
 //! Bounded concurrent downloads with HTTPS-only redirects, streamed writes,
 //! size checks, SHA-1 verification, and same-directory replacement.
 
-use futures::stream::{self, StreamExt};
+use futures::stream::{self, StreamExt, TryStreamExt};
 use sha1::{Digest, Sha1};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use thiserror::Error;
 
 /// Hard ceiling for any single provider file. Modpacks and shader packs can be
@@ -50,6 +51,38 @@ pub enum DownloadError {
     },
     #[error("more than one download targets {0}")]
     DuplicateTarget(String),
+    #[error("download cancelled")]
+    Cancelled,
+}
+
+/// One cooperative stop signal shared by an install worker and the window.
+///
+/// The flag is checked between chunks, between files and between retries, so a
+/// cancel closes the response and its staging file at once instead of leaving a
+/// transfer running in the background. Clones name the same flag.
+#[derive(Clone, Debug, Default)]
+pub struct CancelFlag(Arc<AtomicBool>);
+
+impl CancelFlag {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// Resolve when the flag is set; wakes four times a second instead of busy
+/// waiting. Used to stop an installer child as soon as the user cancels.
+pub async fn wait_cancelled(cancel: &CancelFlag) {
+    while !cancel.is_cancelled() {
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -134,10 +167,35 @@ async fn sha1_path(path: PathBuf) -> Result<String, DownloadError> {
         .map_err(DownloadError::from)
 }
 
-async fn download_once(client: &reqwest::Client, task: &DownloadTask) -> Result<(), DownloadError> {
+/// Downloads must use HTTPS. Unit tests may point at a loopback HTTP server to
+/// exercise a live transfer without the network; release builds never allow
+/// plain HTTP.
+fn url_is_allowed(url: &reqwest::Url) -> bool {
+    if url.scheme() == "https" {
+        return true;
+    }
+    #[cfg(test)]
+    {
+        if url.scheme() == "http"
+            && let Some(host) = url.host_str()
+        {
+            return matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]");
+        }
+    }
+    false
+}
+
+async fn download_once(
+    client: &reqwest::Client,
+    task: &DownloadTask,
+    cancel: &CancelFlag,
+) -> Result<(), DownloadError> {
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
     let url = reqwest::Url::parse(&task.url)
         .map_err(|error| DownloadError::InsecureUrl(error.to_string()))?;
-    if url.scheme() != "https" {
+    if !url_is_allowed(&url) {
         return Err(DownloadError::InsecureUrl(task.url.clone()));
     }
     if !valid_sha1(&task.sha1) {
@@ -189,6 +247,9 @@ async fn download_once(client: &reqwest::Client, task: &DownloadTask) -> Result<
         return Ok(());
     }
 
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
     let mut response = client
         .get(url)
         .header("User-Agent", kaelis_core::brand::user_agent())
@@ -200,7 +261,7 @@ async fn download_once(client: &reqwest::Client, task: &DownloadTask) -> Result<
             retry_after: crate::retry::retry_after(response.headers()),
         });
     }
-    if response.url().scheme() != "https" {
+    if !url_is_allowed(response.url()) {
         return Err(DownloadError::InsecureUrl(response.url().to_string()));
     }
     if response
@@ -228,7 +289,18 @@ async fn download_once(client: &reqwest::Client, task: &DownloadTask) -> Result<
     // files, so that pass is the largest avoidable cost of an install.
     let mut hasher = (!task.sha1.is_empty()).then(Sha1::new);
     let mut bytes_written = 0_u64;
-    while let Some(chunk) = response.chunk().await? {
+    loop {
+        if cancel.is_cancelled() {
+            // Dropping `staged` removes the partial file and closes the handle;
+            // dropping the response ends the transfer.
+            return Err(DownloadError::Cancelled);
+        }
+        let Some(chunk) = response.chunk().await? else {
+            break;
+        };
+        if cancel.is_cancelled() {
+            return Err(DownloadError::Cancelled);
+        }
         bytes_written = bytes_written.saturating_add(chunk.len() as u64);
         if bytes_written > MAX_DOWNLOAD_BYTES {
             return Err(DownloadError::TooLarge(task.dest.display().to_string()));
@@ -250,8 +322,14 @@ async fn download_once(client: &reqwest::Client, task: &DownloadTask) -> Result<
         file.write_all(&chunk).await?;
     }
     use tokio::io::AsyncWriteExt;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
     file.flush().await?;
     file.into_inner().sync_all().await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
 
     match task.expected_size {
         Some(expected) if bytes_written != expected => {
@@ -283,10 +361,18 @@ async fn download_once(client: &reqwest::Client, task: &DownloadTask) -> Result<
     Ok(())
 }
 
-async fn download_one(client: &reqwest::Client, task: &DownloadTask) -> Result<(), DownloadError> {
+async fn download_one(
+    client: &reqwest::Client,
+    task: &DownloadTask,
+    cancel: &CancelFlag,
+) -> Result<(), DownloadError> {
     for attempt in 0..MAX_ATTEMPTS {
-        match download_once(client, task).await {
+        if cancel.is_cancelled() {
+            return Err(DownloadError::Cancelled);
+        }
+        match download_once(client, task, cancel).await {
             Ok(()) => return Ok(()),
+            Err(DownloadError::Cancelled) => return Err(DownloadError::Cancelled),
             Err(error) if attempt + 1 < MAX_ATTEMPTS && retryable(&error) => {
                 let delay = match &error {
                     DownloadError::Status {
@@ -295,7 +381,17 @@ async fn download_one(client: &reqwest::Client, task: &DownloadTask) -> Result<(
                     } => *delay,
                     _ => std::time::Duration::from_millis(250_u64 << attempt),
                 };
-                tokio::time::sleep(delay.min(crate::retry::MAX_BACKOFF)).await;
+                let delay = delay.min(crate::retry::MAX_BACKOFF);
+                // A retry wait must not delay a cancel.
+                let step = std::time::Duration::from_millis(25);
+                let mut waited = std::time::Duration::ZERO;
+                while waited < delay {
+                    if cancel.is_cancelled() {
+                        return Err(DownloadError::Cancelled);
+                    }
+                    tokio::time::sleep(step).await;
+                    waited += step;
+                }
             }
             Err(error) => return Err(error),
         }
@@ -327,6 +423,26 @@ pub async fn download_all_with_progress<F>(
 where
     F: Fn(usize, usize) + Send + Sync + 'static,
 {
+    download_all_with_progress_cancellable(client, tasks, concurrency, progress, &CancelFlag::new())
+        .await
+}
+
+/// [`download_all_with_progress`] with a cooperative stop flag.
+///
+/// The batch fails at the first error or cancel instead of waiting for every
+/// other transfer in flight: dropping the unordered stream closes those
+/// responses and each staging guard removes its partial file. On success the
+/// returned paths follow completion order, as before.
+pub async fn download_all_with_progress_cancellable<F>(
+    client: &reqwest::Client,
+    tasks: Vec<DownloadTask>,
+    concurrency: usize,
+    progress: F,
+    cancel: &CancelFlag,
+) -> Result<Vec<PathBuf>, DownloadError>
+where
+    F: Fn(usize, usize) + Send + Sync + 'static,
+{
     let mut destinations = HashSet::with_capacity(tasks.len());
     for task in &tasks {
         if !destinations.insert(task.dest.clone()) {
@@ -337,30 +453,120 @@ where
     }
     let total = tasks.len();
     progress(0, total);
-    let completed = std::sync::Arc::new(AtomicU64::new(0));
-    let progress = std::sync::Arc::new(progress);
-    let results: Vec<Result<PathBuf, DownloadError>> = stream::iter(tasks)
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
+    let completed = Arc::new(AtomicU64::new(0));
+    let progress = Arc::new(progress);
+    let cancel = cancel.clone();
+    stream::iter(tasks)
         .map(|task| {
-            let completed = std::sync::Arc::clone(&completed);
-            let progress = std::sync::Arc::clone(&progress);
+            let completed = Arc::clone(&completed);
+            let progress = Arc::clone(&progress);
+            let cancel = cancel.clone();
             async move {
-                download_one(client, &task).await?;
+                download_one(client, &task, &cancel).await?;
                 let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
                 progress(done as usize, total);
                 Ok(task.dest)
             }
         })
         .buffer_unordered(concurrency.clamp(1, 32))
-        .collect()
-        .await;
-    results.into_iter().collect()
+        .try_collect::<Vec<PathBuf>>()
+        .await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{DownloadError, retryable};
+    use super::{
+        CancelFlag, DownloadError, DownloadTask, download_all_with_progress_cancellable, retryable,
+    };
     use reqwest::StatusCode;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_cancelled_batch_stops_before_the_network() {
+        let cancel = CancelFlag::new();
+        cancel.cancel();
+        let target =
+            std::env::temp_dir().join(format!("kaelis-cancel-never-{}.bin", std::process::id()));
+        let task = DownloadTask::new("https://example.invalid/a.bin", target.clone(), "");
+        let error = download_all_with_progress_cancellable(
+            &reqwest::Client::new(),
+            vec![task],
+            2,
+            |_, _| {},
+            &cancel,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(error, DownloadError::Cancelled), "{error}");
+        assert!(!target.exists());
+    }
+
+    #[tokio::test]
+    async fn a_cancel_in_the_middle_of_a_transfer_closes_and_cleans_up() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buffer = [0_u8; 1024];
+            let _ = stream.read(&mut buffer).await;
+            let header = "HTTP/1.1 200 OK\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(header.as_bytes()).await;
+            // Drip the body so the cancel lands with the transfer open.
+            for _ in 0..200 {
+                if stream.write_all(&[7_u8; 4096]).await.is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        });
+        let root = std::env::temp_dir().join(format!(
+            "kaelis-cancel-live-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let target = root.join("nested/library.jar");
+        let cancel = CancelFlag::new();
+        let flag = cancel.clone();
+        let trigger = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            flag.cancel();
+        });
+        let started = std::time::Instant::now();
+        let task = DownloadTask::new(&format!("http://{address}/library.jar"), target.clone(), "");
+        let error = download_all_with_progress_cancellable(
+            &reqwest::Client::new(),
+            vec![task],
+            2,
+            |_, _| {},
+            &cancel,
+        )
+        .await
+        .unwrap_err();
+        let elapsed = started.elapsed();
+        trigger.abort();
+        server.abort();
+        assert!(matches!(error, DownloadError::Cancelled), "{error}");
+        assert!(!target.exists(), "the finished file must not exist");
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "cancel took too long: {elapsed:?}"
+        );
+        if let Ok(entries) = std::fs::read_dir(root.join("nested")) {
+            let names: Vec<String> = entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect();
+            assert!(names.is_empty(), "temp files left behind: {names:?}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn retries_rate_limited_and_server_failures_only() {

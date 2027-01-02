@@ -1,6 +1,8 @@
 //! Install Mojang's version-matched Java runtime into an instance-local folder.
 
-use super::downloader::{DownloadError, DownloadTask, download_all_with_progress};
+use super::downloader::{
+    CancelFlag, DownloadError, DownloadTask, download_all_with_progress_cancellable,
+};
 use super::vanilla;
 use kaelis_core::instance::Instance;
 use serde::Deserialize;
@@ -388,15 +390,43 @@ fn java_major_hint(name: &str) -> u32 {
 /// then `PATH`, and finally whatever JVM exists.
 pub fn resolve_java(instance: &Instance) -> Option<PathBuf> {
     let required = required_java_major(instance);
-    instance
+    let managed_root = instance.root.join("runtime");
+    // A runtime Kaelis installed inside this instance belongs to the version
+    // that fetched it. After a version change it may be the wrong Java major,
+    // so it is only used when it matches the metadata's `javaVersion`; a
+    // configured Java outside the instance stays the user's choice.
+    let configured = instance
         .java_path
         .as_deref()
         .and_then(java_from_setting)
+        .filter(|java| {
+            let Some(required) = required else {
+                return true;
+            };
+            if !java.starts_with(&managed_root) {
+                return true;
+            }
+            java.parent()
+                .and_then(Path::parent)
+                .and_then(Path::file_name)
+                .map(|name| java_major_hint(&name.to_string_lossy()))
+                .is_none_or(|major| major == 0 || major == required)
+        });
+    configured
         .or_else(|| managed_java_for_major(&instance.root, required))
         .or_else(|| required.and_then(system_java_for))
         .or_else(java_on_path)
         .or_else(system_java)
-        .or_else(|| managed_java(&instance.root))
+        // Without a required major there is nothing to mismatch: any managed
+        // runtime is better than none. With one, an unmatched runtime would
+        // launch the wrong Java, so the caller installs the right one instead.
+        .or_else(|| {
+            if required.is_none() {
+                managed_java(&instance.root)
+            } else {
+                None
+            }
+        })
 }
 
 fn validate_runtime_name(name: &str) -> bool {
@@ -430,6 +460,22 @@ pub async fn install_for_instance<F>(
     client: &reqwest::Client,
     instance: &Instance,
     progress: F,
+) -> Result<PathBuf, RuntimeInstallError>
+where
+    F: Fn(RuntimeInstallProgress) + Send + Sync + 'static,
+{
+    install_for_instance_cancellable(client, instance, progress, &CancelFlag::new()).await
+}
+
+/// [`install_for_instance`] with a cooperative stop flag. A cancel closes the
+/// transfer, drops the staging file guard and leaves the runtime folder without
+/// a `bin/java` stub, so a later pass downloads it again instead of trusting a
+/// half-written runtime.
+pub async fn install_for_instance_cancellable<F>(
+    client: &reqwest::Client,
+    instance: &Instance,
+    progress: F,
+    cancel: &CancelFlag,
 ) -> Result<PathBuf, RuntimeInstallError>
 where
     F: Fn(RuntimeInstallProgress) + Send + Sync + 'static,
@@ -476,6 +522,9 @@ where
     }
 
     let catalog_bytes = fetch_json(client, RUNTIME_CATALOG_URL).await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     let catalog: Value = serde_json::from_slice(&catalog_bytes)?;
     let platform = runtime_platform()?;
     let candidates = catalog
@@ -517,6 +566,9 @@ where
         .get("manifest")
         .ok_or(RuntimeInstallError::Missing("runtime manifest metadata"))?;
     let runtime_bytes = fetch_json(client, manifest_url).await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     if manifest_info
         .get("size")
         .and_then(Value::as_u64)
@@ -571,7 +623,11 @@ where
     }
     let last_reported = Arc::new(AtomicUsize::new(0));
     let callback = stage_progress(Arc::clone(&progress), last_reported);
-    download_all_with_progress(client, tasks, RUNTIME_CONCURRENCY, callback).await?;
+    download_all_with_progress_cancellable(client, tasks, RUNTIME_CONCURRENCY, callback, cancel)
+        .await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
 
     #[cfg(unix)]
     for path in executable_files {
@@ -716,6 +772,53 @@ mod tests {
                 .to_string_lossy()
                 .contains("21.0.5")
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_managed_runtime_for_another_java_major_is_not_reused_after_a_version_change() {
+        static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "kaelis-java-change-{}-{}",
+            std::process::id(),
+            SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let bin17 = root.join("runtime/java-runtime-gamma/17.0.8/bin");
+        let bin21 = root.join("runtime/java-runtime-delta/21.0.5/bin");
+        std::fs::create_dir_all(&bin17).unwrap();
+        std::fs::create_dir_all(&bin21).unwrap();
+        write_java_stub(&bin17.join(java_binary_name())).unwrap();
+        let java21 = bin21.join(java_binary_name());
+        write_java_stub(&java21).unwrap();
+        let version_dir = root.join("versions").join("1.19");
+        std::fs::create_dir_all(&version_dir).unwrap();
+        std::fs::write(
+            version_dir.join("1.19.json"),
+            serde_json::json!({
+                "id": "1.19",
+                "javaVersion": { "component": "java-runtime-gamma", "majorVersion": 17 }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let mut instance = Instance::new("test", "Test", "1.19", "vanilla", root.clone());
+        // The old version installed Java 21 and saved that path. The new
+        // version needs 17, so the stale managed path must be skipped.
+        instance.java_path = Some(java21.clone());
+        let found = resolve_java(&instance).expect("Java 17 runtime");
+        assert!(
+            found.to_string_lossy().contains("17.0.8"),
+            "resolved the wrong runtime: {}",
+            found.display()
+        );
+        // With only the wrong major on disk, no runtime is reported so the
+        // repair pass installs the one the metadata names.
+        std::fs::remove_dir_all(root.join("runtime/java-runtime-gamma")).unwrap();
+        let bare = Instance::new("test", "Test", "1.19", "vanilla", root.clone());
+        if java_on_path().is_none() && system_java_for(17).is_none() {
+            assert_eq!(resolve_java(&bare), None);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

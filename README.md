@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.22-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.23-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -165,6 +165,31 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.23
+
+- **Erase stops a download at once.** Pressing Erase while an instance is still
+  downloading cancels the transfer, closes the files, waits for the worker to
+  stop and then removes the partial files and the instance folder. It covers
+  vanilla, runtime, loader, Forge installer, launch-repair and content-switch
+  downloads, and leaves no staging file behind.
+- **Version changes launch cleanly.** The classpath is built from the version
+  manifest plus the loader profile instead of every jar in `libraries/`, so a
+  previous version's datafixer, ASM or LWJGL cannot shadow the new one. Saving a
+  new version clears the old managed Java path, `resolve_java` rejects a managed
+  runtime whose major does not match the new metadata, and repair re-checks the
+  new version document so it installs the right Java before Play continues.
+- **Content manager selection.** Installed rows now show a clear selected state
+  (accent wash and left rail). Click selects one row, Ctrl/Cmd+click toggles,
+  Shift+click selects a range, Select all marks the visible list; Esc or Clear
+  clears it. A compact strip shows the selected count with Enable, Disable,
+  Copy, Cut, Paste and Erase over a light in-app clipboard (copy duplicates
+  under a free name, cut moves; nothing overwrites). Selection follows renames,
+  drops deleted paths and follows pasted rows.
+- **Deep-scan fixes.** Download batches stop at the first error or cancel
+  instead of leaving workers running; the scan cache keeps at most 8 instances
+  and never evicts the selected one; folder removal retries briefly on Windows
+  while handles close.
 
 ## What's new in 0.4.22
 

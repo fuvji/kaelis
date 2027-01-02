@@ -28,6 +28,87 @@ updated: 2027-01-02
 
 - Working branch `main`; latest tag `v0.4.22` (see release record below).
 
+## 0.4.23
+
+- **Erase cancels a live download.** Erase on a downloading instance cancels
+  the worker's `CancelFlag`, waits for the worker handle off the UI thread,
+  then deletes the tree with a short retry for lingering Windows handles and
+  removes the record. Vanilla, runtime, Fabric/Quilt/Forge loaders, Forge's
+  installer (`kill_on_drop`), launch repair, content installs and the
+  version-change content switch all take the cancel path; download batches
+  use `try_collect` so no remaining future keeps running. Staging `.part`
+  files vanish with their future via the `StagingFile` guard. `KaelisApp`
+  tracks `download_jobs` (instance, flag, handle) and per-kind attempt
+  counters (`vanilla_attempt`, `runtime_attempt`, `loader_attempt`,
+  `repair_attempt`, `switch_attempt`) so a late event from a cancelled
+  attempt is dropped, even when a new instance reuses the id. `erase_instance`
+  dropped the old "Wait for the current install" refusal and calls
+  `cancel_mod_install` for a matching queued install.
+- **Version changes launch normally.** `launch::prepare_launch_plan` replaces
+  the whole-tree `collect_jars` walk with manifest-ordered
+  `collect_version_jars` plus loader `library_paths` and the client jar
+  (skipped only for the Forge bootstraplauncher), keeping first-wins dedupe.
+  `runtime::resolve_java` ignores a configured path inside `<root>/runtime`
+  whose major disagrees with the new version's `javaVersion` and drops the
+  last-resort managed fallback when a major is required.
+  `clear_stale_managed_java` clears a managed `java_path` when the editor
+  changes a version; `InstanceRepaired` reloads the saved record. `health::
+  repair_cancellable` re-checks readiness after the GameFiles stage, so a
+  version document downloaded for the first time adds the Java (and loader)
+  stages the new metadata names instead of continuing into a missing runtime.
+- **Content manager selection.** Installed lists (mods, resource packs, shader
+  packs) gained a real selection model: `content_selection`, anchor, owner
+  (instance + channel) and a cut/copy `content_clipboard`. Rows paint an accent
+  wash (`accent_wash`, alpha 36) with a 2.5 px accent rail; plain click selects
+  one, Ctrl/Cmd+click toggles, Shift+click selects the visible range, Select
+  all marks the visible list, Esc/Clear empties it. A compact strip shows
+  "N selected" with Enable, Disable, Copy, Cut, Erase and Paste; Paste never
+  overwrites (`unique_destination` gives "stem (2).ext"), Cut moves with a
+  rename or copy+delete fallback, Copy duplicates. Selection is pruned against
+  each fresh scan (`prune_content_selection` on `InstalledScan`), follows
+  renamed files on enable/disable, drops deleted paths from selection and
+  clipboard, and becomes the pasted rows after paste. The old header "Copy"
+  (names list) is now "Copy list".
+- **Deep-scan fixes.** `download_all_with_progress_cancellable` uses
+  `try_collect` (first error/cancel stops the rest); the installed scan cache
+  holds at most 8 entries and evicts a non-selected one instead of clearing
+  all at 12; `Instance::erase_in` retries `remove_dir_all` up to 24 times
+  (20–160 ms backoff, failure path only).
+- **Tests added.** downloader: live local slow-HTTP transfer cancelled mid-body
+  (Cancelled error, no staging or finished file) plus the pre-network cancel
+  batch test; runtime: managed runtime for another Java major is not reused
+  after a version change; vanilla (ignored): real Mojang install cancelled
+  mid-batch, no `.part`/`.tmp` files and no version metadata left; launch
+  (ignored): real instance copied from the machine's `d` instance, moved from
+  26.4.1 to 1.21.8 (managed Java 25 path cleared), repaired from Mojang (Java
+  21 runtime `java-runtime-delta` + 1.21.8 files), plan checked (main class,
+  69 classpath entries with old datafixer jar absent, args `--version 1.21.8`,
+  asset index, game dir, assets dir) and really launched for 15 s (texture
+  atlases created, then stopped); gui: selection click/Ctrl/Shift/Select all/
+  prune, paste naming/move, managed Java clearing on version change.
+- **Local verification (2027-01-02).** MinGW-w64 gcc 16.2.0 + rustc 1.101.0
+  GNU (`stable-x86_64-pc-windows-gnu`): `cargo fmt --all --check` pass;
+  `cargo test -p kaelis-api --lib` 186 passed / 0 failed / 7 ignored;
+  `cargo test -p kaelis-gui --lib` 68 passed / 0 failed / 1 ignored;
+  ignored real tests passed: `a_cancelled_install_stops_mid_download…`
+  (0.31 s) and `real_version_change_repairs_and_launches` (23.7 s, 15 s
+  in-game). Clippy is not installed locally; CI is the lint gate.
+- **GUI check with `computer` tools (local GNU exe, temp data dir).**
+  Installed content list: click selects one row (accent wash + rail), Select all
+  marks all 6 rows and the strip shows "6 selected", Copy then Paste creates
+  `alpha-mod (2).jar`-style copies (never overwrites), selects the 6 new rows
+  and refreshes the list to 12, Clear removes the selection, action Erase deletes
+  the one selected file ("Erased 1 item(s), 1.8 MiB removed"). Erase during a
+  live 26.4.1 vanilla install: status "Stopping the download and erasing
+  dlprobe…" then "Erased dlprobe. 162 files, 84.1 MiB removed." (full install is
+  5884 files, 683.7 MiB); `instances/dlprobe/` and `dlprobe.json` were gone and
+  no `.part`/`.tmp` files remained. Ctrl/Shift synthetic clicks did not carry
+  modifiers through the driver; those paths stay covered by unit tests.
+
+### Release record
+
+- Pending release work.
+
 ## 0.4.22
 
 - **Text editing buttons and shortcuts.** Every text field and text area has a

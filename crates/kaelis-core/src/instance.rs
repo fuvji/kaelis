@@ -301,7 +301,7 @@ impl Instance {
             }
             Ok(_) => {
                 let (files, bytes) = tree_usage(root);
-                std::fs::remove_dir_all(root)?;
+                remove_tree_with_retry(root)?;
                 report.files = files;
                 report.bytes = bytes;
             }
@@ -532,6 +532,23 @@ fn remove_stale_records(instances_dir: &Path, id: &str) {
             let _ = std::fs::remove_file(entry.path());
         }
     }
+}
+
+/// Remove a tree, retrying briefly when a handle is still closing. A
+/// cancelled download or a just-killed installer can linger for a few
+/// milliseconds on Windows; the retry lets Erase finish without a second
+/// click. Only failures are retried, so the fast path costs one call.
+fn remove_tree_with_retry(root: &Path) -> std::io::Result<()> {
+    let mut last = Ok(());
+    for attempt in 0..24u64 {
+        match std::fs::remove_dir_all(root) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => last = Err(error),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20 * (attempt + 1).min(8)));
+    }
+    last
 }
 
 /// File count and byte total beneath `root`, without following links out of the

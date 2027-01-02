@@ -73,6 +73,8 @@ pub enum ForgeError {
     NoProfile { loader: &'static str, tail: String },
     #[error("untrusted metadata URL: {0}")]
     InvalidUrl(String),
+    #[error("{loader} loader install cancelled")]
+    Cancelled { loader: &'static str },
 }
 
 /// A Forge-family launch profile found under an instance's `versions/` tree.
@@ -220,6 +222,28 @@ pub async fn install(
     loader: &str,
     java: &Path,
 ) -> Result<ForgeInstall, ForgeError> {
+    install_cancellable(
+        client,
+        root,
+        game_version,
+        loader,
+        java,
+        &crate::downloader::CancelFlag::new(),
+    )
+    .await
+}
+
+/// [`install`] with a cooperative stop flag. A cancel during the download or
+/// while the installer runs ends the transfer, kills the installer child and
+/// removes its downloaded jar through the [`InstallerFile`] guard.
+pub async fn install_cancellable(
+    client: &reqwest::Client,
+    root: &Path,
+    game_version: &str,
+    loader: &str,
+    java: &Path,
+    cancel: &crate::downloader::CancelFlag,
+) -> Result<ForgeInstall, ForgeError> {
     let family =
         Family::from_name(loader).ok_or_else(|| ForgeError::Unsupported(loader.to_owned()))?;
     if !vanilla_ready(root, game_version) {
@@ -235,8 +259,13 @@ pub async fn install(
         loader: family.label(),
         url: checksum_url,
     })?;
+    if cancel.is_cancelled() {
+        return Err(ForgeError::Cancelled {
+            loader: family.label(),
+        });
+    }
     let installer = InstallerFile::new(family)?;
-    crate::downloader::download_all(
+    crate::downloader::download_all_with_progress_cancellable(
         client,
         vec![crate::downloader::DownloadTask::new(
             &url,
@@ -244,10 +273,12 @@ pub async fn install(
             &checksum,
         )],
         1,
+        |_, _| {},
+        cancel,
     )
     .await?;
     ensure_launcher_profiles(root)?;
-    let output = run_installer(family, java, &installer.path, root).await?;
+    let output = run_installer(family, java, &installer.path, root, cancel).await?;
     load_installed(root, game_version, family.name()).ok_or_else(|| ForgeError::NoProfile {
         loader: family.label(),
         tail: tail(&output),
@@ -362,6 +393,7 @@ async fn run_installer(
     java: &Path,
     installer: &Path,
     root: &Path,
+    cancel: &crate::downloader::CancelFlag,
 ) -> Result<String, ForgeError> {
     let mut command = tokio::process::Command::new(java);
     command
@@ -373,18 +405,30 @@ async fn run_installer(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // A cancel drops the wait future; kill-on-drop ends the installer child so
+    // it can never keep writing into an erased instance folder.
+    command.kill_on_drop(true);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.as_std_mut().creation_flags(0x0800_0000);
     }
-    let output = tokio::time::timeout(INSTALL_TIMEOUT, command.output())
-        .await
-        .map_err(|_| ForgeError::InstallerTimeout {
-            loader: family.label(),
-            seconds: INSTALL_TIMEOUT.as_secs(),
-        })?
-        .map_err(ForgeError::Io)?;
+    let output = tokio::select! {
+        biased;
+        _ = crate::downloader::wait_cancelled(cancel) => {
+            return Err(ForgeError::Cancelled {
+                loader: family.label(),
+            });
+        }
+        result = tokio::time::timeout(INSTALL_TIMEOUT, command.output()) => {
+            result
+                .map_err(|_| ForgeError::InstallerTimeout {
+                    loader: family.label(),
+                    seconds: INSTALL_TIMEOUT.as_secs(),
+                })?
+                .map_err(ForgeError::Io)?
+        }
+    };
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     if !output.status.success() {

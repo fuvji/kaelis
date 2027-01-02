@@ -172,11 +172,37 @@ pub async fn repair<F>(
 where
     F: Fn(RepairProgress) + Send + Sync + 'static,
 {
+    repair_cancellable(
+        client,
+        instance,
+        progress,
+        &crate::downloader::CancelFlag::new(),
+    )
+    .await
+}
+
+/// [`repair`] with a cooperative stop flag. Each stage receives the same flag,
+/// so a cancel stops the active transfer and the remaining stages never start.
+pub async fn repair_cancellable<F>(
+    client: &reqwest::Client,
+    instance: &mut Instance,
+    progress: F,
+    cancel: &crate::downloader::CancelFlag,
+) -> Result<RepairReport, String>
+where
+    F: Fn(RepairProgress) + Send + Sync + 'static,
+{
     let progress = Arc::new(progress);
     let mut report = RepairReport::default();
-    let readiness = check(instance);
-
-    for stage in repair_stages(&readiness) {
+    let mut readiness = check(instance);
+    let mut stages = repair_stages(&readiness);
+    let mut index = 0_usize;
+    while index < stages.len() {
+        let stage = stages[index];
+        index += 1;
+        if cancel.is_cancelled() {
+            return Err("repair cancelled".to_owned());
+        }
         match stage {
             RepairStage::GameFiles => {
                 let entry = versions::fetch_manifest(client)
@@ -196,27 +222,51 @@ where
                     instance.mc_version
                 )));
                 let installer = Arc::clone(&progress);
-                vanilla::install_vanilla(client, entry, instance.root.clone(), move |state| {
-                    match state {
+                vanilla::install_vanilla_cancellable(
+                    client,
+                    entry,
+                    instance.root.clone(),
+                    move |state| match state {
                         vanilla::InstallProgress::DownloadingLibraries { completed, total }
                         | vanilla::InstallProgress::DownloadingAssets { completed, total } => {
                             installer(RepairProgress::Download { completed, total });
                         }
                         other => installer(RepairProgress::Message(other.message())),
-                    }
-                })
+                    },
+                    cancel,
+                )
                 .await
                 .map_err(|error| format!("game file repair failed: {error}"))?;
                 report.game_files = readiness.missing_files;
+                // A newly downloaded version document can name a different
+                // javaVersion than the old version did. Re-check after the
+                // game files land and add the stages the new metadata names,
+                // so a version change never continues into a missing runtime.
+                readiness = check(instance);
+                for extra in repair_stages(&readiness) {
+                    if extra != RepairStage::GameFiles && !stages.contains(&extra) {
+                        stages.push(extra);
+                    }
+                }
+                stages.sort_by_key(|stage| match stage {
+                    RepairStage::GameFiles => 0,
+                    RepairStage::Java => 1,
+                    RepairStage::Loader => 2,
+                });
             }
             RepairStage::Java => {
                 progress(RepairProgress::Message(
                     "No Java found — fetching the runtime this version needs…".to_owned(),
                 ));
                 let installer = Arc::clone(&progress);
-                let java = runtime::install_for_instance(client, instance, move |state| {
-                    installer(RepairProgress::Message(state.message()));
-                })
+                let java = runtime::install_for_instance_cancellable(
+                    client,
+                    instance,
+                    move |state| {
+                        installer(RepairProgress::Message(state.message()));
+                    },
+                    cancel,
+                )
                 .await
                 .map_err(|error| format!("Java runtime install failed: {error}"))?;
                 instance.java_path = Some(java.clone());
@@ -251,12 +301,13 @@ where
                     progress(RepairProgress::Message(format!(
                         "Installing {label} (its installer downloads the loader)…"
                     )));
-                    let install = crate::forge::install(
+                    let install = crate::forge::install_cancellable(
                         client,
                         &instance.root,
                         &instance.mc_version,
                         &loader_name,
                         &java,
+                        cancel,
                     )
                     .await
                     .map_err(|error| format!("{label} loader install failed: {error}"))?;
@@ -267,11 +318,12 @@ where
                     report.loader = Some(loader);
                 } else {
                     progress(RepairProgress::Message(format!("Installing {loader}…")));
-                    match crate::loader::provision(
+                    match crate::loader::provision_cancellable(
                         client,
                         &instance.root,
                         &instance.mc_version,
                         &loader,
+                        cancel,
                     )
                     .await
                     {

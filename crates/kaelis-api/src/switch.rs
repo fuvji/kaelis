@@ -11,6 +11,7 @@
 //! verified, the replacement is written under its final name, and only then is
 //! the old file removed. A failure leaves the old content in place.
 
+use crate::downloader::{CancelFlag, DownloadError};
 use crate::modrinth::{MODRINTH_API, ModVersion, ProjectInfo};
 use crate::mods::ContentKind;
 use kaelis_core::instance::Instance;
@@ -496,8 +497,28 @@ pub async fn apply(
     instance_root: &Path,
     report: &SwitchReport,
 ) -> Result<usize, SwitchError> {
-    apply_with(instance_root, report, |tasks| async move {
-        crate::downloader::download_all(client, tasks, APPLY_CONCURRENCY).await
+    apply_cancellable(client, instance_root, report, &CancelFlag::new()).await
+}
+
+/// [`apply`] with a cooperative stop flag. A cancel before or during the
+/// download batch removes every staged file and leaves the instance content
+/// untouched, so no half-switched mod set can survive an erased instance.
+pub async fn apply_cancellable(
+    client: &reqwest::Client,
+    instance_root: &Path,
+    report: &SwitchReport,
+    cancel: &CancelFlag,
+) -> Result<usize, SwitchError> {
+    let cancel_for_download = cancel.clone();
+    apply_with_cancel(instance_root, report, cancel, |tasks| async move {
+        crate::downloader::download_all_with_progress_cancellable(
+            client,
+            tasks,
+            APPLY_CONCURRENCY,
+            |_, _| {},
+            &cancel_for_download,
+        )
+        .await
     })
     .await
 }
@@ -511,6 +532,7 @@ struct StagedFile {
 
 /// The body of [`apply`] with the download step supplied by the caller, so a
 /// test can force a failure without a network or a provider.
+#[cfg(test)]
 async fn apply_with<D, F>(
     instance_root: &Path,
     report: &SwitchReport,
@@ -520,6 +542,22 @@ where
     D: FnOnce(Vec<crate::downloader::DownloadTask>) -> F,
     F: std::future::Future<Output = Result<Vec<PathBuf>, crate::downloader::DownloadError>>,
 {
+    apply_with_cancel(instance_root, report, &CancelFlag::new(), download).await
+}
+
+async fn apply_with_cancel<D, F>(
+    instance_root: &Path,
+    report: &SwitchReport,
+    cancel: &CancelFlag,
+    download: D,
+) -> Result<usize, SwitchError>
+where
+    D: FnOnce(Vec<crate::downloader::DownloadTask>) -> F,
+    F: std::future::Future<Output = Result<Vec<PathBuf>, crate::downloader::DownloadError>>,
+{
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     let mut seen = HashSet::new();
     let mut tasks = Vec::new();
     let mut staged: Vec<StagedFile> = Vec::new();
@@ -553,6 +591,12 @@ where
             }
             return Err(error.into());
         }
+    }
+    if cancel.is_cancelled() {
+        for file in &staged {
+            let _ = std::fs::remove_file(&file.temp);
+        }
+        return Err(DownloadError::Cancelled.into());
     }
     // Every file in the batch is verified before one final name changes, so a
     // failed download cannot leave half of a new mod set beside the old one.

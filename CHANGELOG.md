@@ -2,6 +2,53 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.23
+
+- **Erase cancels a live download.** Erase on a downloading instance cancels
+  the worker's `CancelFlag`, waits for the worker handle off the UI thread,
+  then removes the tree with a short retry for lingering Windows handles and
+  deletes the metadata record. Vanilla, runtime, Fabric/Quilt/Forge loaders,
+  Forge's installer process (`kill_on_drop`), launch repair, content installs
+  and version-change content switches all take the same cancel path; download
+  batches use `try_collect`, so no remaining future keeps running. Staging
+  `.part` files are deleted by their guard when the future drops. A late event
+  from a cancelled attempt is dropped by its attempt generation.
+- **Version changes launch normally.** `launch::prepare_launch_plan` replaces
+  the whole-tree `collect_jars` walk with manifest-ordered
+  `collect_version_jars` plus loader `library_paths` and the client jar (skipped
+  only for the Forge bootstraplauncher), keeping first-wins dedupe.
+  `runtime::resolve_java` ignores a configured path inside `<root>/runtime`
+  when its major disagrees with the new version's `javaVersion` and drops the
+  last-resort managed fallback when a major is required. Saving an edit that
+  changes the version clears a managed `java_path`
+  (`clear_stale_managed_java`); `InstanceRepaired` reloads the saved record.
+  `health::repair_cancellable` re-checks after game files download, so a newly
+  revealed `javaVersion` adds the Java (and loader) stages instead of
+  continuing into a missing runtime.
+- **Content manager selection.** Installed lists (mods, resource packs, shader
+  packs) have a real selection model: `content_selection`, anchor, owner
+  (instance + channel) and a cut/copy `content_clipboard`. Rows paint an accent
+  wash (alpha 36) with a 2.5 px accent rail; plain click selects one,
+  Ctrl/Cmd+click toggles, Shift+click selects the visible range, Select all
+  marks the visible list, Esc/Clear empties it. A compact strip shows
+  "N selected" with Enable, Disable, Copy, Cut, Erase and Paste; paste never
+  overwrites (`unique_destination`: "stem (2).ext"), cut moves with a
+  rename or copy+delete fallback, copy duplicates. Selection is pruned against
+  each fresh scan, follows renamed files on enable/disable, drops deleted paths
+  from the selection and clipboard, and becomes the pasted rows after paste.
+- **Deep-scan fixes.** `download_all_with_progress_cancellable` stops on the
+  first error or cancel; the installed scan cache holds at most 8 entries
+  (evicts a non-selected one) instead of 12 with clear-all;
+  `Instance::erase_in` retries `remove_dir_all` up to 24 times (20–160 ms
+  backoff on failure only).
+- **Tests added.** downloader: live local slow-HTTP transfer cancelled mid-body
+  (Cancelled error, temp file gone, no finished file); runtime: a managed
+  runtime for another Java major is not reused; vanilla (ignored): real Mojang
+  download cancelled mid-batch, no `.part`/`.tmp` files, no version metadata;
+  launch (ignored): real instance moved from 26.4.1 to 1.21.8 through repair
+  and launched; gui: selection click/Ctrl/Shift/Select all/prune, paste naming,
+  move, and managed Java clearing on version change.
+
 ## 0.4.22
 
 - **Text editing buttons and shortcuts.** Every text field and text area now

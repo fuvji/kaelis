@@ -12,6 +12,7 @@
 //! runs that installer and reads the launcher profile it writes, and [`load_for`]
 //! presents both families through the same [`LoaderInstall`] view.
 
+use super::downloader::{CancelFlag, DownloadError};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use thiserror::Error;
@@ -216,7 +217,14 @@ pub async fn ensure_installed(
     root: &Path,
     game_version: &str,
 ) -> Result<LoaderInstall, LoaderError> {
-    ensure_profile(client, root, game_version, Flavor::Fabric).await
+    ensure_profile(
+        client,
+        root,
+        game_version,
+        Flavor::Fabric,
+        &CancelFlag::new(),
+    )
+    .await
 }
 
 /// Provision Quilt for `game_version` under `root`, reusing a valid marker.
@@ -225,7 +233,14 @@ pub async fn ensure_quilt_installed(
     root: &Path,
     game_version: &str,
 ) -> Result<LoaderInstall, LoaderError> {
-    ensure_profile(client, root, game_version, Flavor::Quilt).await
+    ensure_profile(
+        client,
+        root,
+        game_version,
+        Flavor::Quilt,
+        &CancelFlag::new(),
+    )
+    .await
 }
 
 /// Provision any Fabric-family loader by name. `Ok(None)` means the loader is
@@ -239,11 +254,23 @@ pub async fn provision(
     game_version: &str,
     loader: &str,
 ) -> Result<Option<LoaderInstall>, LoaderError> {
+    provision_cancellable(client, root, game_version, loader, &CancelFlag::new()).await
+}
+
+/// [`provision`] with a cooperative stop flag. A cancelled pass never writes
+/// the marker, so the half-installed loader is provisioned again on retry.
+pub async fn provision_cancellable(
+    client: &reqwest::Client,
+    root: &Path,
+    game_version: &str,
+    loader: &str,
+    cancel: &CancelFlag,
+) -> Result<Option<LoaderInstall>, LoaderError> {
     let Some(flavor) = Flavor::from_name(loader) else {
         return Ok(None);
     };
     Ok(Some(
-        ensure_profile(client, root, game_version, flavor).await?,
+        ensure_profile(client, root, game_version, flavor, cancel).await?,
     ))
 }
 
@@ -252,12 +279,19 @@ async fn ensure_profile(
     root: &Path,
     game_version: &str,
     flavor: Flavor,
+    cancel: &CancelFlag,
 ) -> Result<LoaderInstall, LoaderError> {
     if let Some(install) = load_for(root, game_version, flavor.name()) {
         return Ok(install);
     }
     let loader_version = resolve_loader_version(client, game_version, flavor).await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     let profile = fetch_profile(client, game_version, &loader_version, flavor).await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     let main_class = profile.main_class.trim().to_owned();
     if main_class.is_empty() {
         return Err(LoaderError::InvalidProfile {
@@ -294,7 +328,11 @@ async fn ensure_profile(
             &sha1,
         ));
     }
-    crate::downloader::download_all(client, tasks, 6).await?;
+    crate::downloader::download_all_with_progress_cancellable(client, tasks, 6, |_, _| {}, cancel)
+        .await?;
+    if cancel.is_cancelled() {
+        return Err(DownloadError::Cancelled.into());
+    }
     let install = LoaderInstall {
         loader: flavor.name().to_owned(),
         game_version: game_version.to_owned(),

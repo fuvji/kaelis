@@ -312,6 +312,27 @@ enum ModFileAction {
     Delete,
 }
 
+/// What a click on an installed row asks the selection to become.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowClickKind {
+    /// Plain click: only this row.
+    Plain,
+    /// Ctrl or Cmd click: add or remove one row.
+    Toggle,
+    /// Shift click: every row between the anchor and this one.
+    Range,
+}
+
+/// One action from the installed-list selection strip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SelectionAction {
+    Enable,
+    Disable,
+    Copy,
+    Cut,
+    Delete,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InstanceFolder {
     Root,
@@ -486,6 +507,11 @@ struct ContentRequest {
     cancel_delete: bool,
     dismiss_report: bool,
     copy_list: bool,
+    select_all_visible: bool,
+    clear_selection: bool,
+    clear_clipboard: bool,
+    selection_action: Option<SelectionAction>,
+    paste: bool,
     load_more: bool,
     check_updates: bool,
     apply_update: Option<usize>,
@@ -805,6 +831,22 @@ impl Drop for PackArchiveCleanup {
     }
 }
 
+/// One background worker tied to an instance. Erase sets its cancel flag and
+/// waits for the handle before the folder is deleted.
+struct DownloadJob {
+    instance_id: String,
+    cancel: kaelis_api::downloader::CancelFlag,
+    handle: tokio::task::JoinHandle<()>,
+}
+
+/// In-app copy or cut buffer for installed content rows. `cut` moves the files
+/// on Paste; copy duplicates them.
+#[derive(Clone)]
+struct ContentClipboard {
+    paths: Vec<PathBuf>,
+    cut: bool,
+}
+
 pub(crate) enum GuiEvent {
     ModpackInstalled {
         generation: u64,
@@ -896,34 +938,41 @@ pub(crate) enum GuiEvent {
     /// Content was re-resolved for a new Minecraft version or loader.
     ContentSwitched {
         instance_id: String,
+        generation: u64,
         result: Result<SwitchReport, String>,
     },
     VanillaProgress {
         instance_id: String,
+        generation: u64,
         progress: InstallProgress,
     },
     VanillaInstalled {
         instance_id: String,
+        generation: u64,
         result: Result<(), String>,
     },
     RuntimeProgress {
         instance_id: String,
+        generation: u64,
         progress: RuntimeInstallProgress,
     },
     RuntimeInstalled {
         instance_id: String,
+        generation: u64,
         result: Result<PathBuf, String>,
     },
     /// The mod loader for a freshly prepared instance is ready, or the reason
     /// it could not be installed. Play stays disabled until this answers.
     LoaderInstalled {
         instance_id: String,
+        generation: u64,
         result: Result<String, String>,
     },
     /// One line of a pre-launch repair pass, plus a download count when a
     /// phase has measurable progress.
     InstanceRepairProgress {
         instance_id: String,
+        generation: u64,
         message: String,
         progress: Option<(usize, usize)>,
     },
@@ -931,6 +980,12 @@ pub(crate) enum GuiEvent {
     /// user asked for continues on either answer.
     InstanceRepaired {
         instance_id: String,
+        generation: u64,
+        result: Result<String, String>,
+    },
+    /// An erase that had to stop a download first finished off the UI thread.
+    InstanceErased {
+        name: String,
         result: Result<String, String>,
     },
     Notice(String),
@@ -1044,6 +1099,23 @@ pub struct KaelisApp {
     /// Instance whose content is being re-resolved after a version or loader
     /// edit. One switch owns the UI at a time; Play and Edit wait for it.
     switching_instance: Option<String>,
+    /// Attempt counters for each background job kind. An event from a
+    /// cancelled attempt carries an older number and is dropped, even when a
+    /// later instance reuses the same id.
+    vanilla_attempt: u64,
+    runtime_attempt: u64,
+    loader_attempt: u64,
+    repair_attempt: u64,
+    switch_attempt: u64,
+    /// Handles of setup, repair and switch workers, so Erase can wait for
+    /// every file handle to close before it removes the instance folder.
+    download_jobs: Vec<DownloadJob>,
+    /// Installed-content selection: row paths in the channel the owner names.
+    /// Rebuilt from the scan so a deleted or renamed file never stays selected.
+    content_selection: Vec<PathBuf>,
+    content_selection_anchor: Option<PathBuf>,
+    content_selection_owner: Option<(String, ContentKind)>,
+    content_clipboard: Option<ContentClipboard>,
     new_instance_name: String,
     new_instance_version: String,
     new_instance_loader: String,
@@ -1547,6 +1619,16 @@ impl KaelisApp {
             installing_runtime: None,
             installing_loader: None,
             switching_instance: None,
+            vanilla_attempt: 0,
+            runtime_attempt: 0,
+            loader_attempt: 0,
+            repair_attempt: 0,
+            switch_attempt: 0,
+            download_jobs: Vec::new(),
+            content_selection: Vec::new(),
+            content_selection_anchor: None,
+            content_selection_owner: None,
+            content_clipboard: None,
             // Screenshot fixtures can pre-fill the name to capture the
             // conflict state without automating keyboard input.
             new_instance_name: std::env::var("KAELIS_SCREENSHOT_NAME").unwrap_or_default(),
@@ -3700,10 +3782,11 @@ impl KaelisApp {
     /// Stop the running content install now. The banner disappears on this
     /// frame; the worker is aborted at its next await, and a short watcher
     /// starts the next queued job only after it has actually stopped.
-    fn cancel_mod_install(&mut self, context: egui::Context) {
-        let Some(job) = self.installing_job.take() else {
-            return;
-        };
+    fn cancel_mod_install(
+        &mut self,
+        context: egui::Context,
+    ) -> Option<tokio::task::JoinHandle<()>> {
+        let job = self.installing_job.take()?;
         self.install_states.insert(
             install_state_key(&job.instance_id, &job.key),
             ModInstallState::Cancelled,
@@ -3713,15 +3796,15 @@ impl KaelisApp {
         self.set_status(StatusKind::Info, format!("Stopped {}.", job.item.title));
         let Some(task) = self.install_task.take() else {
             self.pump_install_queue(context);
-            return;
+            return None;
         };
         task.abort();
         let sender = self.sender.clone();
         let repaint = context;
-        self.runtime.spawn(async move {
+        Some(self.runtime.spawn(async move {
             let _ = task.await;
             send_event(&sender, &repaint, GuiEvent::InstallStopped);
-        });
+        }))
     }
 
     /// Stop a modpack import. Aborting drops the worker's cleanup guard, which
@@ -4017,13 +4100,26 @@ impl KaelisApp {
                 }
             }
         };
-        let saved = match saved {
+        let mut saved = match saved {
             Ok(saved) => saved,
             Err(error) => {
                 self.set_status(StatusKind::Error, error);
                 return;
             }
         };
+        // A managed runtime belongs to the Minecraft version that needed it.
+        // After a version change the old Java path is stale; clearing it lets
+        // launch pick or install the runtime the new metadata names.
+        if let Some(before) = self.instances.iter().find(|item| item.id == saved.id)
+            && clear_stale_managed_java(&before.mc_version, &mut saved)
+            && let Err(error) = saved.save()
+        {
+            self.set_status(
+                StatusKind::Error,
+                format!("Could not save instance properties: {error}"),
+            );
+            return;
+        }
         // The old record is kept so the save can notice a version change and
         // carry the installed content to the new one.
         let previous = self
@@ -4099,17 +4195,33 @@ impl KaelisApp {
         let sender = self.sender.clone();
         let repaint = context;
         self.switching_instance = Some(instance_id.clone());
+        self.switch_attempt = self.switch_attempt.wrapping_add(1);
+        let generation = self.switch_attempt;
+        let cancel = kaelis_api::downloader::CancelFlag::new();
+        let job_instance = instance_id.clone();
+        let worker_cancel = cancel.clone();
         self.set_status(
             StatusKind::Busy,
             format!("Matching content to Minecraft {}…", instance.mc_version),
         );
-        self.runtime.spawn(async move {
+        let handle = self.runtime.spawn(async move {
             let result = async {
                 let report =
                     content_switch::plan(&http, &instance, &instance.mc_version, &instance.loader)
                         .await?;
+                if worker_cancel.is_cancelled() {
+                    return Err(content_switch::SwitchError::Download(
+                        kaelis_api::downloader::DownloadError::Cancelled,
+                    ));
+                }
                 if !report.is_empty() {
-                    content_switch::apply(&http, &instance.root, &report).await?;
+                    content_switch::apply_cancellable(
+                        &http,
+                        &instance.root,
+                        &report,
+                        &worker_cancel,
+                    )
+                    .await?;
                 }
                 Ok::<_, content_switch::SwitchError>(report)
             }
@@ -4120,10 +4232,12 @@ impl KaelisApp {
                 &repaint,
                 GuiEvent::ContentSwitched {
                     instance_id,
+                    generation,
                     result,
                 },
             );
         });
+        self.track_download(Some(job_instance), cancel, handle);
     }
 
     /// Everything persisted outside instance JSON. One construction point so a
@@ -4328,6 +4442,9 @@ impl KaelisApp {
         };
         let instance_id = instance.id.clone();
         self.installing_instance = Some(instance_id.clone());
+        self.vanilla_attempt = self.vanilla_attempt.wrapping_add(1);
+        let generation = self.vanilla_attempt;
+        let cancel = kaelis_api::downloader::CancelFlag::new();
         self.set_status(
             StatusKind::Busy,
             format!("Preparing vanilla Minecraft {}…", instance.mc_version),
@@ -4339,29 +4456,57 @@ impl KaelisApp {
         let progress_sender = sender.clone();
         let progress_context = repaint.clone();
         let progress_instance_id = instance_id.clone();
-        self.runtime.spawn(async move {
-            let result =
-                kaelis_api::vanilla::install_vanilla(&client, version, root, move |progress| {
+        let job_instance = instance_id.clone();
+        let worker_cancel = cancel.clone();
+        let handle = self.runtime.spawn(async move {
+            let result = kaelis_api::vanilla::install_vanilla_cancellable(
+                &client,
+                version,
+                root,
+                move |progress| {
                     send_event(
                         &progress_sender,
                         &progress_context,
                         GuiEvent::VanillaProgress {
                             instance_id: progress_instance_id.clone(),
+                            generation,
                             progress,
                         },
                     );
-                })
-                .await
-                .map_err(|error| error.to_string());
+                },
+                &worker_cancel,
+            )
+            .await
+            .map_err(|error| error.to_string());
             send_event(
                 &sender,
                 &repaint,
                 GuiEvent::VanillaInstalled {
                     instance_id,
+                    generation,
                     result,
                 },
             );
         });
+        self.track_download(Some(job_instance), cancel, handle);
+    }
+
+    /// Remember one background worker so Erase can stop it and wait for the
+    /// files it holds to close. Finished handles are pruned on the way in.
+    fn track_download(
+        &mut self,
+        instance_id: Option<String>,
+        cancel: kaelis_api::downloader::CancelFlag,
+        handle: tokio::task::JoinHandle<()>,
+    ) {
+        self.download_jobs.retain(|job| !job.handle.is_finished());
+        if let Some(instance_id) = instance_id {
+            self.download_jobs.push(DownloadJob {
+                instance_id,
+                cancel,
+                handle,
+            });
+        }
     }
 
     fn create_instance(&mut self, context: egui::Context) {
@@ -4432,6 +4577,9 @@ impl KaelisApp {
         }
         let instance_id = instance.id.clone();
         self.installing_runtime = Some(instance_id.clone());
+        self.runtime_attempt = self.runtime_attempt.wrapping_add(1);
+        let generation = self.runtime_attempt;
+        let cancel = kaelis_api::downloader::CancelFlag::new();
         self.set_status(StatusKind::Busy, "Resolving the compatible Java runtime…");
         let client = self.http.clone();
         let sender = self.sender.clone();
@@ -4439,29 +4587,38 @@ impl KaelisApp {
         let progress_sender = sender.clone();
         let progress_context = repaint.clone();
         let progress_instance_id = instance_id.clone();
-        self.runtime.spawn(async move {
-            let result =
-                kaelis_api::runtime::install_for_instance(&client, &instance, move |progress| {
+        let job_instance = instance_id.clone();
+        let worker_cancel = cancel.clone();
+        let handle = self.runtime.spawn(async move {
+            let result = kaelis_api::runtime::install_for_instance_cancellable(
+                &client,
+                &instance,
+                move |progress| {
                     send_event(
                         &progress_sender,
                         &progress_context,
                         GuiEvent::RuntimeProgress {
                             instance_id: progress_instance_id.clone(),
+                            generation,
                             progress,
                         },
                     );
-                })
-                .await
-                .map_err(|error| error.to_string());
+                },
+                &worker_cancel,
+            )
+            .await
+            .map_err(|error| error.to_string());
             send_event(
                 &sender,
                 &repaint,
                 GuiEvent::RuntimeInstalled {
                     instance_id,
+                    generation,
                     result,
                 },
             );
         });
+        self.track_download(Some(job_instance), cancel, handle);
     }
 
     /// Download the loader for an instance that just finished its vanilla
@@ -4510,6 +4667,9 @@ impl KaelisApp {
         // buttons stay disabled, so a second Forge installer cannot race this
         // one on a freshly created instance.
         self.installing_loader = Some(instance_id.clone());
+        self.loader_attempt = self.loader_attempt.wrapping_add(1);
+        let generation = self.loader_attempt;
+        let cancel = kaelis_api::downloader::CancelFlag::new();
         self.set_status(StatusKind::Busy, format!("Installing {label}…"));
         let client = self.http.clone();
         let sender = self.sender.clone();
@@ -4517,10 +4677,19 @@ impl KaelisApp {
         let game_version = instance.mc_version.clone();
         let root = instance.root.clone();
         let task_instance_id = instance_id.clone();
-        self.runtime.spawn(async move {
+        let job_instance = instance_id.clone();
+        let worker_cancel = cancel.clone();
+        let handle = self.runtime.spawn(async move {
             let result = if let Some(java) = java {
-                match kaelis_api::forge::install(&client, &root, &game_version, &loader, &java)
-                    .await
+                match kaelis_api::forge::install_cancellable(
+                    &client,
+                    &root,
+                    &game_version,
+                    &loader,
+                    &java,
+                    &worker_cancel,
+                )
+                .await
                 {
                     Ok(install) => Ok(format!(
                         "{label} {} installed for {} ({} libraries).",
@@ -4529,7 +4698,15 @@ impl KaelisApp {
                     Err(error) => Err(format!("{label} loader install failed: {error}")),
                 }
             } else {
-                match kaelis_api::loader::provision(&client, &root, &game_version, &loader).await {
+                match kaelis_api::loader::provision_cancellable(
+                    &client,
+                    &root,
+                    &game_version,
+                    &loader,
+                    &worker_cancel,
+                )
+                .await
+                {
                     Ok(Some(install)) => Ok(format!(
                         "{label} loader {} installed for {} ({} libraries).",
                         install.loader_version, install.game_version, install.libraries
@@ -4543,10 +4720,12 @@ impl KaelisApp {
                 &repaint,
                 GuiEvent::LoaderInstalled {
                     instance_id: task_instance_id,
+                    generation,
                     result,
                 },
             );
         });
+        self.track_download(Some(job_instance), cancel, handle);
     }
 
     fn sign_in_offline(&mut self, context: egui::Context) {
@@ -5132,31 +5311,42 @@ impl KaelisApp {
     /// to the status bar, then continue the launch that asked for it.
     fn begin_instance_repair(&mut self, context: egui::Context, mut instance: Instance) {
         let instance_id = instance.id.clone();
+        self.repair_attempt = self.repair_attempt.wrapping_add(1);
+        let generation = self.repair_attempt;
+        let cancel = kaelis_api::downloader::CancelFlag::new();
         let client = self.http.clone();
         let sender = self.sender.clone();
         let repaint = context;
         let progress_sender = sender.clone();
         let progress_context = repaint.clone();
         let progress_instance_id = instance_id.clone();
-        self.runtime.spawn(async move {
-            let result = kaelis_api::health::repair(&client, &mut instance, move |update| {
-                let (message, progress) = match update {
-                    kaelis_api::health::RepairProgress::Message(message) => (message, None),
-                    kaelis_api::health::RepairProgress::Download { completed, total } => (
-                        format!("Downloading ({completed}/{total})…"),
-                        Some((completed, total)),
-                    ),
-                };
-                send_event(
-                    &progress_sender,
-                    &progress_context,
-                    GuiEvent::InstanceRepairProgress {
-                        instance_id: progress_instance_id.clone(),
-                        message,
-                        progress,
-                    },
-                );
-            })
+        let job_instance = instance_id.clone();
+        let worker_cancel = cancel.clone();
+        let handle = self.runtime.spawn(async move {
+            let result = kaelis_api::health::repair_cancellable(
+                &client,
+                &mut instance,
+                move |update| {
+                    let (message, progress) = match update {
+                        kaelis_api::health::RepairProgress::Message(message) => (message, None),
+                        kaelis_api::health::RepairProgress::Download { completed, total } => (
+                            format!("Downloading ({completed}/{total})…"),
+                            Some((completed, total)),
+                        ),
+                    };
+                    send_event(
+                        &progress_sender,
+                        &progress_context,
+                        GuiEvent::InstanceRepairProgress {
+                            instance_id: progress_instance_id.clone(),
+                            generation,
+                            message,
+                            progress,
+                        },
+                    );
+                },
+                &worker_cancel,
+            )
             .await
             .map(|report| report.summary());
             send_event(
@@ -5164,10 +5354,12 @@ impl KaelisApp {
                 &repaint,
                 GuiEvent::InstanceRepaired {
                     instance_id,
+                    generation,
                     result,
                 },
             );
         });
+        self.track_download(Some(job_instance), cancel, handle);
     }
 
     fn start_launch(
@@ -5744,9 +5936,24 @@ impl KaelisApp {
                 if self.scan_cache.len() >= 12 && !self.scan_cache.contains_key(&id) {
                     self.scan_cache.clear();
                 }
+                // Hold at most eight scanned instances; each entry keeps file
+                // tokens and mod metadata. The selected instance is never the
+                // one evicted, so returning to it stays instant.
+                if self.scan_cache.len() >= 8 && !self.scan_cache.contains_key(&id) {
+                    let selected = self.selected_instance.clone();
+                    if let Some(evict) = self
+                        .scan_cache
+                        .keys()
+                        .find(|key| Some(key.as_str()) != selected.as_deref())
+                        .cloned()
+                    {
+                        self.scan_cache.remove(&evict);
+                    }
+                }
                 self.scan_cache.insert(id, (scan.clone(), library.clone()));
                 self.installed = Some(scan);
                 self.content_library = library;
+                self.prune_content_selection();
             }
             GuiEvent::InstallStopped => {
                 if self.installing_job.is_none() {
@@ -5919,8 +6126,12 @@ impl KaelisApp {
             }
             GuiEvent::ContentSwitched {
                 instance_id,
+                generation,
                 result,
             } => {
+                if generation != self.switch_attempt {
+                    return;
+                }
                 if self.switching_instance.as_deref() == Some(instance_id.as_str()) {
                     self.switching_instance = None;
                 }
@@ -6004,9 +6215,12 @@ impl KaelisApp {
             ),
             GuiEvent::VanillaProgress {
                 instance_id,
+                generation,
                 progress,
             } => {
-                if self.installing_instance.as_deref() == Some(instance_id.as_str()) {
+                if self.installing_instance.as_deref() == Some(instance_id.as_str())
+                    && generation == self.vanilla_attempt
+                {
                     self.install_progress = match progress {
                         InstallProgress::DownloadingLibraries { completed, total }
                         | InstallProgress::DownloadingAssets { completed, total } => {
@@ -6019,9 +6233,12 @@ impl KaelisApp {
             }
             GuiEvent::VanillaInstalled {
                 instance_id,
+                generation,
                 result,
             } => {
-                if self.installing_instance.as_deref() == Some(instance_id.as_str()) {
+                if self.installing_instance.as_deref() == Some(instance_id.as_str())
+                    && generation == self.vanilla_attempt
+                {
                     self.installing_instance = None;
                     self.install_progress = None;
                     let succeeded = result.is_ok();
@@ -6059,9 +6276,12 @@ impl KaelisApp {
             }
             GuiEvent::RuntimeProgress {
                 instance_id,
+                generation,
                 progress,
             } => {
-                if self.installing_runtime.as_deref() == Some(instance_id.as_str()) {
+                if self.installing_runtime.as_deref() == Some(instance_id.as_str())
+                    && generation == self.runtime_attempt
+                {
                     self.install_progress = match progress {
                         RuntimeInstallProgress::Downloading { completed, total } => {
                             Some((completed, total))
@@ -6073,9 +6293,12 @@ impl KaelisApp {
             }
             GuiEvent::RuntimeInstalled {
                 instance_id,
+                generation,
                 result,
             } => {
-                if self.installing_runtime.as_deref() == Some(instance_id.as_str()) {
+                if self.installing_runtime.as_deref() == Some(instance_id.as_str())
+                    && generation == self.runtime_attempt
+                {
                     self.installing_runtime = None;
                     self.install_progress = None;
                     let installed = result.is_ok();
@@ -6154,9 +6377,12 @@ impl KaelisApp {
             }
             GuiEvent::LoaderInstalled {
                 instance_id,
+                generation,
                 result,
             } => {
-                if self.installing_loader.as_deref() == Some(instance_id.as_str()) {
+                if self.installing_loader.as_deref() == Some(instance_id.as_str())
+                    && generation == self.loader_attempt
+                {
                     self.installing_loader = None;
                     self.install_progress = None;
                     match result {
@@ -6171,15 +6397,17 @@ impl KaelisApp {
             }
             GuiEvent::InstanceRepairProgress {
                 instance_id,
+                generation,
                 message,
                 progress,
             } => {
                 // Only the instance waiting on a repair owns the status line;
                 // a late event from an erased instance is dropped.
-                if self
-                    .pending_launch
-                    .as_ref()
-                    .is_some_and(|(item, _)| item.id == instance_id)
+                if generation == self.repair_attempt
+                    && self
+                        .pending_launch
+                        .as_ref()
+                        .is_some_and(|(item, _)| item.id == instance_id)
                 {
                     self.install_progress = progress;
                     self.set_status(StatusKind::Busy, message);
@@ -6187,9 +6415,24 @@ impl KaelisApp {
             }
             GuiEvent::InstanceRepaired {
                 instance_id,
+                generation,
                 result,
             } => {
+                if generation != self.repair_attempt {
+                    return;
+                }
                 self.install_progress = None;
+                // The repair worker may have saved the runtime path it just
+                // installed; keep the window's copy in step with the record.
+                if result.is_ok()
+                    && let Ok(saved) = Instance::load(&instance_id)
+                    && let Some(slot) = self
+                        .instances
+                        .iter_mut()
+                        .find(|item| item.id == instance_id)
+                {
+                    *slot = saved;
+                }
                 match result {
                     Ok(summary) => self.set_status(StatusKind::Success, summary),
                     Err(error) => self.set_status(
@@ -6214,6 +6457,18 @@ impl KaelisApp {
                     }
                 }
             }
+            GuiEvent::InstanceErased { name, result } => match result {
+                Ok(detail) => {
+                    self.set_status(StatusKind::Success, format!("Erased {name}. {detail}."))
+                }
+                Err(error) => {
+                    self.set_status(
+                        StatusKind::Error,
+                        format!("Could not erase {name}: {error}"),
+                    );
+                    self.reload_instance_list(context);
+                }
+            },
             GuiEvent::GameStarted(instance_id) => {
                 self.running_instances.insert(instance_id.clone());
                 let count = self.running_instances.len();
@@ -7160,7 +7415,7 @@ impl KaelisApp {
     /// Files that the game or an installer is currently holding open cannot be
     /// deleted on Windows, so those two cases are refused up front instead of
     /// leaving a half-erased instance behind.
-    fn erase_instance(&mut self, id: &str) {
+    fn erase_instance(&mut self, id: &str, context: &egui::Context) {
         let Some(instance) = self
             .instances
             .iter()
@@ -7176,77 +7431,158 @@ impl KaelisApp {
             );
             return;
         }
-        let install_busy = self
+        // Stop every background job that could still write into the folder:
+        // content installs, setup (vanilla, runtime, loader), launch repair
+        // and the content switch. Each worker holds a cancel flag and a handle;
+        // the folder is removed only after the handles finish.
+        let mut stopping: Vec<tokio::task::JoinHandle<()>> = Vec::new();
+        if self
             .installing_job
             .as_ref()
             .is_some_and(|job| job.instance_id == id)
-            || self.installing_instance.as_deref() == Some(id)
-            || self.installing_runtime.as_deref() == Some(id);
-        if install_busy {
-            self.set_status(
-                StatusKind::Warning,
-                format!(
-                    "Wait for the current install to finish before erasing {}.",
-                    instance.name
-                ),
-            );
+            && let Some(handle) = self.cancel_mod_install(context.clone())
+        {
+            stopping.push(handle);
+        }
+        let mut keep = Vec::new();
+        for job in self.download_jobs.drain(..) {
+            if job.instance_id == id {
+                job.cancel.cancel();
+                if !job.handle.is_finished() {
+                    stopping.push(job.handle);
+                }
+            } else if !job.handle.is_finished() {
+                keep.push(job);
+            }
+        }
+        self.download_jobs = keep;
+        if self.installing_instance.as_deref() == Some(id) {
+            self.vanilla_attempt = self.vanilla_attempt.wrapping_add(1);
+            self.installing_instance = None;
+        }
+        if self.installing_runtime.as_deref() == Some(id) {
+            self.runtime_attempt = self.runtime_attempt.wrapping_add(1);
+            self.installing_runtime = None;
+        }
+        if self.installing_loader.as_deref() == Some(id) {
+            self.loader_attempt = self.loader_attempt.wrapping_add(1);
+            self.installing_loader = None;
+        }
+        if self
+            .pending_launch
+            .as_ref()
+            .is_some_and(|(item, _)| item.id == id)
+        {
+            self.repair_attempt = self.repair_attempt.wrapping_add(1);
+            self.pending_launch = None;
+        }
+        if self.switching_instance.as_deref() == Some(id) {
+            self.switch_attempt = self.switch_attempt.wrapping_add(1);
+            self.switching_instance = None;
+        }
+        self.install_progress = None;
+        // Jobs queued for this instance would recreate folders and then fail
+        // against a missing record; drop them with the records.
+        self.install_queue.retain(|job| job.instance_id != id);
+        let state_prefix = format!("{id}\u{1f}");
+        self.install_states
+            .retain(|key, _| !key.starts_with(&state_prefix));
+        let name = instance.name.clone();
+        if stopping.is_empty() {
+            match instance.erase() {
+                Ok(report) => {
+                    self.forget_erased_instance(id);
+                    let mut detail = format!(
+                        "{} files, {} removed",
+                        report.files,
+                        format_bytes(report.bytes)
+                    );
+                    if !report.metadata {
+                        detail.push_str(" · no metadata record remained");
+                    }
+                    self.set_status(StatusKind::Success, format!("Erased {name}. {detail}."));
+                }
+                Err(error) => {
+                    self.refresh_instance_cards();
+                    self.set_status(
+                        StatusKind::Error,
+                        format!("Could not erase {name}: {error}"),
+                    );
+                }
+            }
             return;
         }
-        match instance.erase() {
-            Ok(report) => {
-                // Jobs queued for this instance would recreate folders and then
-                // fail against a missing record; drop them with the records.
-                self.install_queue.retain(|job| job.instance_id != id);
-                let state_prefix = format!("{id}\u{1f}");
-                self.install_states
-                    .retain(|key, _| !key.starts_with(&state_prefix));
-                if self
-                    .pending_launch
-                    .as_ref()
-                    .is_some_and(|(item, _)| item.id == id)
-                {
-                    self.pending_launch = None;
-                }
-                self.instances.retain(|item| item.id != id);
-                self.instance_cards.remove(id);
-                self.instance_icons.remove(id);
-                if self.editing.as_ref().is_some_and(|edit| edit.id == id) {
-                    self.close_editor();
-                }
-                if self.selected_instance.as_deref() == Some(id) {
-                    self.selected_instance = None;
-                    match self.instances.first().map(|item| item.id.clone()) {
-                        Some(next) => self.select_instance(&next),
-                        None => {
-                            self.reset_browse();
-                            self.refresh_installed();
-                        }
-                    }
-                } else {
-                    self.refresh_installed();
-                }
-                self.refresh_instance_cards();
-                let mut detail = format!(
+        // The worker closes its files off the UI thread; removing the folder
+        // here would fail on Windows while a handle is still open.
+        self.forget_erased_instance(id);
+        self.set_status(
+            StatusKind::Busy,
+            format!("Stopping the download and erasing {name}…"),
+        );
+        let sender = self.sender.clone();
+        let repaint = context.clone();
+        let worker_name = name.clone();
+        self.runtime.spawn(async move {
+            for handle in stopping {
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(15), handle).await;
+            }
+            let result = tokio::task::spawn_blocking(move || match instance.erase() {
+                Ok(report) => Ok(format!(
                     "{} files, {} removed",
                     report.files,
                     format_bytes(report.bytes)
-                );
-                if !report.metadata {
-                    detail.push_str(" · no metadata record remained");
-                }
-                self.set_status(
-                    StatusKind::Success,
-                    format!("Erased {}. {detail}.", instance.name),
-                );
-            }
-            Err(error) => {
-                self.refresh_instance_cards();
-                self.set_status(
-                    StatusKind::Error,
-                    format!("Could not erase {}: {error}", instance.name),
-                );
-            }
+                )),
+                Err(error) => Err(error.to_string()),
+            })
+            .await
+            .unwrap_or_else(|error| Err(format!("Erase task failed: {error}")));
+            send_event(
+                &sender,
+                &repaint,
+                GuiEvent::InstanceErased {
+                    name: worker_name,
+                    result,
+                },
+            );
+        });
+    }
+
+    /// Drop an erased instance from the window state. Runs both for an instant
+    /// erase and for one that waits for a download to stop first.
+    fn forget_erased_instance(&mut self, id: &str) {
+        self.instances.retain(|item| item.id != id);
+        self.instance_cards.remove(id);
+        self.instance_icons.remove(id);
+        if self.editing.as_ref().is_some_and(|edit| edit.id == id) {
+            self.close_editor();
         }
+        if self
+            .content_selection_owner
+            .as_ref()
+            .is_some_and(|(owner, _)| owner == id)
+        {
+            self.clear_content_selection();
+        }
+        if self.selected_instance.as_deref() == Some(id) {
+            self.selected_instance = None;
+            match self.instances.first().map(|item| item.id.clone()) {
+                Some(next) => self.select_instance(&next),
+                None => {
+                    self.reset_browse();
+                    self.refresh_installed();
+                }
+            }
+        } else {
+            self.refresh_installed();
+        }
+        self.refresh_instance_cards();
+    }
+
+    /// Drop the installed-content selection and its anchor.
+    fn clear_content_selection(&mut self) {
+        self.content_selection.clear();
+        self.content_selection_anchor = None;
+        self.content_selection_owner = None;
     }
 
     fn refresh_instance_cards(&mut self) {
@@ -8330,7 +8666,7 @@ impl KaelisApp {
                 });
             });
         if let Some(id) = erase_request {
-            self.erase_instance(&id);
+            self.erase_instance(&id, context);
         }
         if browse_artwork {
             self.browse_artwork(context);
@@ -9090,7 +9426,7 @@ impl KaelisApp {
                         );
                     }
                 }
-                InstanceAction::Erase => self.erase_instance(&instance.id),
+                InstanceAction::Erase => self.erase_instance(&instance.id, context),
                 InstanceAction::Duplicate { saves } => {
                     self.duplicate_instance(instance, saves, context)
                 }
@@ -9733,13 +10069,25 @@ impl KaelisApp {
             self.cancel_modpack_install(context.clone());
         }
         if request.cancel_install {
-            self.cancel_mod_install(context.clone());
+            let _ = self.cancel_mod_install(context.clone());
         }
         if request.clear_queue {
             self.clear_install_queue();
         }
         if request.dismiss_report {
             self.last_install = None;
+        }
+        if std::mem::take(&mut request.clear_clipboard) {
+            self.content_clipboard = None;
+        }
+        if let Some(action) = request.selection_action.take() {
+            self.apply_selection_action(action);
+        }
+        if std::mem::take(&mut request.paste) {
+            self.paste_content_clipboard();
+        }
+        if std::mem::take(&mut request.clear_selection) {
+            self.clear_content_selection();
         }
         if request.copy_list {
             let header = self.selected_instance().map_or_else(
@@ -10254,7 +10602,7 @@ impl KaelisApp {
             self.refresh_installed();
         }
         if let Some(id) = erase {
-            self.erase_instance(&id);
+            self.erase_instance(&id, &ui.ctx().clone());
         }
     }
 
@@ -10263,6 +10611,16 @@ impl KaelisApp {
         if kind == ContentKind::Modpack {
             self.show_modpack_library(ui);
             return;
+        }
+        self.sync_content_selection();
+        // Esc is the fastest way out of a selection; the preview overlay uses
+        // the same key for itself and is checked first.
+        if self.preview_key.is_none()
+            && !self.content_selection.is_empty()
+            && ui.input(|input| input.key_pressed(egui::Key::Escape))
+        {
+            self.clear_content_selection();
+            self.sync_content_selection();
         }
         if self.selected_instance().is_none() {
             Self::glass_frame().show(ui, |ui| {
@@ -10278,6 +10636,11 @@ impl KaelisApp {
         let mut filter = std::mem::take(&mut self.installed_filter);
         let mut missing_only = self.installed_missing_only;
         let confirm = &self.confirm_mod_delete;
+        let tokens = filter_tokens(&filter);
+        // Filled while the list is drawn, then applied once the panel closure
+        // has released its borrow of the scan.
+        let mut clicked_row: Option<(PathBuf, RowClickKind)> = None;
+        let mut selectable_paths: Vec<PathBuf> = Vec::new();
         Self::glass_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             let total = if kind == ContentKind::Mod {
@@ -10299,7 +10662,7 @@ impl KaelisApp {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if total > 0
                         && ui
-                            .small_button("Copy")
+                            .small_button("Copy list")
                             .on_hover_text("Copy every name, with disabled items marked.")
                             .clicked()
                     {
@@ -10312,8 +10675,97 @@ impl KaelisApp {
                     {
                         request.add_files = true;
                     }
+                    if total > 0
+                        && ui
+                            .small_button("Select all")
+                            .on_hover_text("Select every item shown in this list.")
+                            .clicked()
+                    {
+                        request.select_all_visible = true;
+                    }
                 });
             });
+            // Selection strip: only appears when there is something to act on,
+            // so the pane stays as light as before when nothing is selected.
+            let selected_count = self.content_selection.len();
+            let clipboard_state = self
+                .content_clipboard
+                .as_ref()
+                .map(|clipboard| (clipboard.paths.len(), clipboard.cut));
+            if selected_count > 0 || clipboard_state.is_some() {
+                ui.add_space(2.0);
+                ui.horizontal_wrapped(|ui| {
+                    if selected_count > 0 {
+                        chip(ui, &format!("{selected_count} selected"), accent());
+                        if ui
+                            .small_button("Enable")
+                            .on_hover_text("Enable every selected item.")
+                            .clicked()
+                        {
+                            request.selection_action = Some(SelectionAction::Enable);
+                        }
+                        if ui
+                            .small_button("Disable")
+                            .on_hover_text("Disable every selected item.")
+                            .clicked()
+                        {
+                            request.selection_action = Some(SelectionAction::Disable);
+                        }
+                        if ui
+                            .small_button("Copy")
+                            .on_hover_text("Copy selected items for Paste.")
+                            .clicked()
+                        {
+                            request.selection_action = Some(SelectionAction::Copy);
+                        }
+                        if ui
+                            .small_button("Cut")
+                            .on_hover_text("Move selected items on Paste.")
+                            .clicked()
+                        {
+                            request.selection_action = Some(SelectionAction::Cut);
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(egui::RichText::new("Erase").color(DANGER))
+                                    .small(),
+                            )
+                            .on_hover_text("Delete every selected file now. No confirmation.")
+                            .clicked()
+                        {
+                            request.selection_action = Some(SelectionAction::Delete);
+                        }
+                        if ui
+                            .small_button("Clear")
+                            .on_hover_text("Clear the selection (Esc).")
+                            .clicked()
+                        {
+                            request.clear_selection = true;
+                        }
+                    }
+                    if let Some((count, cut)) = clipboard_state {
+                        if ui
+                            .small_button("Paste")
+                            .on_hover_text(if cut {
+                                "Move the cut items into this folder."
+                            } else {
+                                "Copy the copied items into this folder."
+                            })
+                            .clicked()
+                        {
+                            request.paste = true;
+                        }
+                        if selected_count == 0
+                            && ui
+                                .small_button("Clear")
+                                .on_hover_text(format!("Forget the {count} copied item(s)."))
+                                .clicked()
+                        {
+                            request.clear_clipboard = true;
+                        }
+                    }
+                });
+            }
             if kind == ContentKind::Mod {
                 let current = self.selected_instance.as_deref();
                 if let Some((report_id, report)) = self.update_report.as_ref()
@@ -10515,7 +10967,7 @@ impl KaelisApp {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    let tokens = filter_tokens(&filter);
+                    ui.spacing_mut().item_spacing.y = 2.0;
                     // The jar scan runs on a worker, so an empty pane here
                     // means "in progress", not "nothing installed".
                     let Some(scan) = self.installed.as_ref() else {
@@ -10529,8 +10981,8 @@ impl KaelisApp {
                         });
                         return;
                     };
+                    let mut rows: Vec<ContentRowRef<'_>> = Vec::new();
                     if kind == ContentKind::Mod {
-                        let mut shown = 0_usize;
                         for file in &scan.files {
                             if !tokens.is_empty()
                                 && !tokens.iter().all(|token| {
@@ -10545,35 +10997,10 @@ impl KaelisApp {
                             {
                                 continue;
                             }
-                            shown += 1;
-                            installed_row(
-                                ui,
-                                InstalledRow {
-                                    name: &file.name,
-                                    detail: &file.path.display().to_string(),
-                                    path: &file.path,
-                                    disabled: file.disabled,
-                                    is_dir: false,
-                                },
-                                confirm,
-                                request,
-                            );
-                        }
-                        if shown == 0 {
-                            ui.label(
-                                egui::RichText::new(if scan.files.is_empty() {
-                                    "No mods yet. Search on the left, or drop a .jar here."
-                                } else {
-                                    "No installed jar matches this filter."
-                                })
-                                .size(10.0)
-                                .color(MUTED),
-                            );
+                            rows.push(ContentRowRef::Mod(file));
                         }
                     } else {
-                        let entries = self.content_library.entries(kind);
-                        let mut shown = 0_usize;
-                        for entry in entries {
+                        for entry in self.content_library.entries(kind) {
                             if !tokens.is_empty()
                                 && !tokens
                                     .iter()
@@ -10581,35 +11008,96 @@ impl KaelisApp {
                             {
                                 continue;
                             }
-                            shown += 1;
-                            installed_row(
-                                ui,
-                                InstalledRow {
-                                    name: &entry.name,
-                                    detail: &format!("{} · {}", entry.detail, entry.path.display()),
-                                    path: &entry.path,
-                                    disabled: entry.disabled,
-                                    is_dir: false,
-                                },
-                                confirm,
-                                request,
-                            );
+                            rows.push(ContentRowRef::Pack(entry));
                         }
-                        if shown == 0 {
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "No {} yet. Search on the left, or drop a file here.",
-                                    kind.label().to_ascii_lowercase()
-                                ))
-                                .size(10.0)
-                                .color(MUTED),
-                            );
+                    }
+                    selectable_paths = rows.iter().map(|row| row.path().to_path_buf()).collect();
+                    let selected: HashSet<&Path> = self
+                        .content_selection
+                        .iter()
+                        .map(PathBuf::as_path)
+                        .collect();
+                    let cut: HashSet<&Path> = self
+                        .content_clipboard
+                        .as_ref()
+                        .filter(|clipboard| clipboard.cut)
+                        .map(|clipboard| clipboard.paths.iter().map(PathBuf::as_path).collect())
+                        .unwrap_or_default();
+                    for (index, row) in rows.iter().enumerate() {
+                        let path = &selectable_paths[index];
+                        let (name, disabled, detail) = match row {
+                            ContentRowRef::Mod(file) => (
+                                file.name.as_str(),
+                                file.disabled,
+                                file.path.display().to_string(),
+                            ),
+                            ContentRowRef::Pack(entry) => (
+                                entry.name.as_str(),
+                                entry.disabled,
+                                format!("{} · {}", entry.detail, entry.path.display()),
+                            ),
+                        };
+                        if let Some(click) = installed_row(
+                            ui,
+                            InstalledRow {
+                                name,
+                                detail: &detail,
+                                path,
+                                disabled,
+                                is_dir: false,
+                            },
+                            confirm,
+                            request,
+                            selected.contains(path.as_path()),
+                            cut.contains(path.as_path()),
+                        ) {
+                            clicked_row = Some((path.clone(), click));
                         }
+                    }
+                    if rows.is_empty() {
+                        let message = if kind == ContentKind::Mod {
+                            if scan.files.is_empty() {
+                                "No mods yet. Search on the left, or drop a .jar here.".to_owned()
+                            } else {
+                                "No installed jar matches this filter.".to_owned()
+                            }
+                        } else if self.content_library.entries(kind).is_empty() {
+                            format!(
+                                "No {} yet. Search on the left, or drop a file here.",
+                                kind.label().to_ascii_lowercase()
+                            )
+                        } else {
+                            "Nothing here matches this filter.".to_owned()
+                        };
+                        ui.label(egui::RichText::new(message).size(10.0).color(MUTED));
                     }
                 });
         });
         self.installed_filter = filter;
         self.installed_missing_only = missing_only;
+        // Selection changes from this frame are applied after the panel has
+        // released its borrow, so the next frame draws the new state.
+        if std::mem::take(&mut request.clear_selection) {
+            self.clear_content_selection();
+            self.sync_content_selection();
+        } else {
+            if std::mem::take(&mut request.select_all_visible) {
+                select_all_visible(
+                    &mut self.content_selection,
+                    &mut self.content_selection_anchor,
+                    &selectable_paths,
+                );
+            }
+            if let Some((path, click)) = clicked_row {
+                apply_row_click(
+                    &mut self.content_selection,
+                    &mut self.content_selection_anchor,
+                    &selectable_paths,
+                    &path,
+                    click,
+                );
+            }
+        }
     }
 
     /// Names of everything installed on the selected instance, split into the
@@ -10633,6 +11121,320 @@ impl KaelisApp {
                 .iter()
                 .map(|entry| (entry.name.as_str(), entry.disabled))
                 .collect(),
+        }
+    }
+
+    /// Keep the installed-content selection tied to one instance and channel:
+    /// a different owner starts with an empty selection.
+    fn sync_content_selection(&mut self) {
+        let Some(instance_id) = self.selected_instance.clone() else {
+            self.clear_content_selection();
+            return;
+        };
+        let owner = (instance_id, self.content_kind);
+        if self.content_selection_owner.as_ref() != Some(&owner) {
+            self.content_selection.clear();
+            self.content_selection_anchor = None;
+            self.content_selection_owner = Some(owner);
+        }
+    }
+
+    /// Drop selected paths that a finished scan no longer lists. Called when
+    /// the scan arrives, never against the older cached inventory.
+    fn prune_content_selection(&mut self) {
+        if self.content_selection.is_empty() && self.content_selection_anchor.is_none() {
+            return;
+        }
+        let available = self.available_content_paths();
+        let mut selection = std::mem::take(&mut self.content_selection);
+        let mut anchor = self.content_selection_anchor.take();
+        prune_selection(&mut selection, &mut anchor, &available);
+        self.content_selection = selection;
+        self.content_selection_anchor = anchor;
+    }
+
+    /// Every installed item path in the current channel of the selected
+    /// instance. Used to prune selection and clipboard paths after changes.
+    fn available_content_paths(&self) -> Vec<PathBuf> {
+        match self.content_kind {
+            ContentKind::Mod => self.installed.as_ref().map_or_else(Vec::new, |scan| {
+                scan.files.iter().map(|file| file.path.clone()).collect()
+            }),
+            kind => self
+                .content_library
+                .entries(kind)
+                .iter()
+                .map(|entry| entry.path.clone())
+                .collect(),
+        }
+    }
+
+    /// Apply Enable, Disable, Copy, Cut or Erase to the selected rows. Copy
+    /// and Cut only fill the in-app clipboard; Paste does the file work.
+    fn apply_selection_action(&mut self, action: SelectionAction) {
+        let Some(instance) = self.selected_instance().cloned() else {
+            self.set_status(
+                StatusKind::Warning,
+                "Select an instance before changing content.",
+            );
+            return;
+        };
+        self.sync_content_selection();
+        let targets = self.content_selection.clone();
+        if targets.is_empty() {
+            self.set_status(StatusKind::Warning, "Select at least one item first.");
+            return;
+        }
+        if self.instance_running(&instance.id) {
+            self.set_status(
+                StatusKind::Warning,
+                format!("Close {} before changing content.", instance.name),
+            );
+            return;
+        }
+        match action {
+            SelectionAction::Copy => {
+                let count = targets.len();
+                self.content_clipboard = Some(ContentClipboard {
+                    paths: targets,
+                    cut: false,
+                });
+                self.set_status(StatusKind::Success, format!("Copied {count} item(s)."));
+            }
+            SelectionAction::Cut => {
+                let count = targets.len();
+                self.content_clipboard = Some(ContentClipboard {
+                    paths: targets,
+                    cut: true,
+                });
+                self.set_status(
+                    StatusKind::Info,
+                    format!("Cut {count} item(s). Use Paste to move them."),
+                );
+            }
+            SelectionAction::Enable | SelectionAction::Disable => {
+                let want_disabled = matches!(action, SelectionAction::Disable);
+                let disabled: HashSet<PathBuf> = match self.content_kind {
+                    ContentKind::Mod => self
+                        .installed
+                        .as_ref()
+                        .map(|scan| {
+                            scan.files
+                                .iter()
+                                .filter(|file| file.disabled)
+                                .map(|file| file.path.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    kind => self
+                        .content_library
+                        .entries(kind)
+                        .iter()
+                        .filter(|entry| entry.disabled)
+                        .map(|entry| entry.path.clone())
+                        .collect(),
+                };
+                let mut updated = Vec::new();
+                let mut changed = 0_usize;
+                let mut failure = None;
+                for path in &targets {
+                    let currently_disabled = disabled.contains(path);
+                    if currently_disabled == want_disabled {
+                        if path.exists() {
+                            updated.push(path.clone());
+                        }
+                        continue;
+                    }
+                    match toggle_mod_file(path, currently_disabled) {
+                        Ok(new_path) => {
+                            changed += 1;
+                            updated.push(new_path);
+                        }
+                        Err(error) => {
+                            if failure.is_none() {
+                                failure = Some(error);
+                            }
+                            if path.exists() {
+                                updated.push(path.clone());
+                            }
+                        }
+                    }
+                }
+                self.content_selection = updated;
+                self.content_selection_anchor = self.content_selection.first().cloned();
+                self.refresh_installed();
+                let verb = if want_disabled { "Disabled" } else { "Enabled" };
+                match failure {
+                    None => {
+                        self.set_status(StatusKind::Success, format!("{verb} {changed} item(s)."))
+                    }
+                    Some(error) => self.set_status(
+                        StatusKind::Warning,
+                        format!("{verb} {changed} item(s). One failed: {error}"),
+                    ),
+                }
+            }
+            SelectionAction::Delete => {
+                let mut removed = 0_usize;
+                let mut bytes = 0_u64;
+                let mut failure = None;
+                for path in &targets {
+                    let size = std::fs::metadata(path).map_or(0, |metadata| metadata.len());
+                    let result = if path.is_dir() {
+                        std::fs::remove_dir_all(path)
+                    } else {
+                        std::fs::remove_file(path)
+                    };
+                    match result {
+                        Ok(()) => {
+                            removed += 1;
+                            bytes = bytes.saturating_add(size);
+                        }
+                        Err(error) if failure.is_none() => failure = Some(error.to_string()),
+                        Err(_) => {}
+                    }
+                }
+                // A deleted path must leave the selection and the clipboard, so
+                // Paste can never point at a file that is gone.
+                self.content_selection.retain(|path| path.exists());
+                if self
+                    .content_selection_anchor
+                    .as_ref()
+                    .is_some_and(|anchor| !anchor.exists())
+                {
+                    self.content_selection_anchor = self.content_selection.first().cloned();
+                }
+                if let Some(clipboard) = self.content_clipboard.as_mut() {
+                    clipboard.paths.retain(|path| path.exists());
+                    if clipboard.paths.is_empty() {
+                        self.content_clipboard = None;
+                    }
+                }
+                self.refresh_installed();
+                match failure {
+                    None => self.set_status(
+                        StatusKind::Success,
+                        format!("Erased {removed} item(s), {} removed.", format_bytes(bytes)),
+                    ),
+                    Some(error) if removed == 0 => self.set_status(
+                        StatusKind::Error,
+                        format!("Could not erase the selection: {error}"),
+                    ),
+                    Some(error) => self.set_status(
+                        StatusKind::Warning,
+                        format!("Erased {removed} item(s). One failed: {error}"),
+                    ),
+                }
+            }
+        }
+    }
+
+    /// Paste copied or cut content into the current channel folder. A cut
+    /// moves the files; a copy duplicates them under a free name when one
+    /// already exists. The pasted rows become the new selection.
+    fn paste_content_clipboard(&mut self) {
+        let Some(instance) = self.selected_instance().cloned() else {
+            self.set_status(
+                StatusKind::Warning,
+                "Select an instance before pasting content.",
+            );
+            return;
+        };
+        let kind = self.content_kind;
+        let Some(dir) = content_folder_for(&instance.root, kind) else {
+            self.set_status(
+                StatusKind::Warning,
+                format!("{} cannot be pasted into a folder.", kind.label()),
+            );
+            return;
+        };
+        let (sources, cut) = match self.content_clipboard.clone() {
+            Some(clipboard) => (clipboard.paths, clipboard.cut),
+            None => (clipboard_files(), false),
+        };
+        if sources.is_empty() {
+            self.set_status(StatusKind::Warning, "Nothing to paste. Copy an item first.");
+            return;
+        }
+        if self.instance_running(&instance.id) {
+            self.set_status(
+                StatusKind::Warning,
+                format!("Close {} before pasting content.", instance.name),
+            );
+            return;
+        }
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            self.set_status(
+                StatusKind::Error,
+                format!("Could not open {}: {error}", dir.display()),
+            );
+            return;
+        }
+        let mut pasted = Vec::new();
+        let mut moved = Vec::new();
+        let mut failure = None;
+        for source in &sources {
+            if !source.is_file() {
+                if failure.is_none() {
+                    failure = Some(format!("{} is not a file", source.display()));
+                }
+                continue;
+            }
+            let Some(name) = source.file_name() else {
+                continue;
+            };
+            if cut && source.parent() == Some(dir.as_path()) {
+                // Cutting a file to its own folder changes nothing.
+                pasted.push(source.clone());
+                continue;
+            }
+            let destination = unique_destination(&dir, name);
+            let result = if cut {
+                move_file(source, &destination)
+            } else {
+                std::fs::copy(source, &destination).map(|_| ())
+            };
+            match result {
+                Ok(()) => {
+                    if cut {
+                        moved.push(source.clone());
+                    }
+                    pasted.push(destination);
+                }
+                Err(error) if failure.is_none() => failure = Some(error.to_string()),
+                Err(_) => {}
+            }
+        }
+        if cut
+            && !moved.is_empty()
+            && let Some(clipboard) = self.content_clipboard.as_mut()
+        {
+            clipboard.paths.retain(|path| !moved.contains(path));
+            if clipboard.paths.is_empty() {
+                self.content_clipboard = None;
+            }
+        }
+        if pasted.is_empty() {
+            match failure {
+                Some(error) => self.set_status(
+                    StatusKind::Error,
+                    format!("Could not paste content: {error}"),
+                ),
+                None => self.set_status(StatusKind::Warning, "Nothing was pasted."),
+            }
+            return;
+        }
+        let count = pasted.len();
+        self.content_selection_owner = Some((instance.id.clone(), kind));
+        self.content_selection_anchor = pasted.first().cloned();
+        self.content_selection = pasted;
+        self.refresh_installed();
+        match failure {
+            None => self.set_status(StatusKind::Success, format!("Pasted {count} item(s).")),
+            Some(error) => self.set_status(
+                StatusKind::Warning,
+                format!("Pasted {count} item(s). One failed: {error}"),
+            ),
         }
     }
 
@@ -13766,12 +14568,177 @@ struct InstalledRow<'a> {
     is_dir: bool,
 }
 
+/// One row of the installed list, borrowed from the current scan.
+enum ContentRowRef<'a> {
+    Mod(&'a InstalledFile),
+    Pack(&'a ContentEntry),
+}
+
+impl ContentRowRef<'_> {
+    fn path(&self) -> &Path {
+        match self {
+            Self::Mod(file) => &file.path,
+            Self::Pack(entry) => &entry.path,
+        }
+    }
+}
+
+/// Height of one installed row. One number keeps the list compact and gives
+/// the click target a stable size while rows are selected or hovered.
+const INSTALLED_ROW_HEIGHT: f32 = 24.0;
+
+/// Selection wash behind a selected row: the accent at low alpha so the row
+/// reads as selected in every accent hue without hiding the text.
+fn accent_wash() -> egui::Color32 {
+    let color = accent();
+    egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 36)
+}
+
+/// Turn the modifier keys of a click into the kind of selection it requests.
+fn row_click_kind(ctrl: bool, shift: bool) -> RowClickKind {
+    if shift {
+        RowClickKind::Range
+    } else if ctrl {
+        RowClickKind::Toggle
+    } else {
+        RowClickKind::Plain
+    }
+}
+
+/// Apply one click to the selection. `visible` is the row order on screen, so
+/// a range covers exactly what the user sees, filtered or not.
+fn apply_row_click(
+    selection: &mut Vec<PathBuf>,
+    anchor: &mut Option<PathBuf>,
+    visible: &[PathBuf],
+    clicked: &Path,
+    kind: RowClickKind,
+) {
+    match kind {
+        RowClickKind::Plain => {
+            selection.clear();
+            selection.push(clicked.to_path_buf());
+            *anchor = Some(clicked.to_path_buf());
+        }
+        RowClickKind::Toggle => {
+            if let Some(position) = selection.iter().position(|path| path == clicked) {
+                selection.remove(position);
+            } else {
+                selection.push(clicked.to_path_buf());
+            }
+            *anchor = Some(clicked.to_path_buf());
+        }
+        RowClickKind::Range => {
+            let start = anchor
+                .as_deref()
+                .and_then(|anchor| visible.iter().position(|path| path == anchor));
+            let end = visible.iter().position(|path| path == clicked);
+            if let (Some(start), Some(end)) = (start, end) {
+                let (low, high) = if start <= end {
+                    (start, end)
+                } else {
+                    (end, start)
+                };
+                selection.clear();
+                selection.extend(visible[low..=high].iter().cloned());
+            } else {
+                selection.clear();
+                selection.push(clicked.to_path_buf());
+                *anchor = Some(clicked.to_path_buf());
+            }
+        }
+    }
+}
+
+/// Select every row currently shown.
+fn select_all_visible(
+    selection: &mut Vec<PathBuf>,
+    anchor: &mut Option<PathBuf>,
+    visible: &[PathBuf],
+) {
+    selection.clear();
+    selection.extend(visible.iter().cloned());
+    *anchor = visible.first().cloned();
+}
+
+/// Drop selected paths that no longer exist in the list, and the anchor with
+/// them. Keeps the selection honest after a scan, delete or rename.
+fn prune_selection(
+    selection: &mut Vec<PathBuf>,
+    anchor: &mut Option<PathBuf>,
+    available: &[PathBuf],
+) {
+    selection.retain(|path| available.iter().any(|candidate| candidate == path));
+    if anchor
+        .as_ref()
+        .is_some_and(|anchor| !available.iter().any(|candidate| candidate == anchor))
+    {
+        *anchor = None;
+    }
+}
+
+/// The folder a content channel lives in for one instance.
+fn content_folder_for(root: &Path, kind: ContentKind) -> Option<PathBuf> {
+    match kind {
+        ContentKind::Mod => Some(root.join("mods")),
+        ContentKind::ResourcePack => Some(root.join("resourcepacks")),
+        ContentKind::Shader => Some(root.join("shaderpacks")),
+        ContentKind::Modpack => None,
+    }
+}
+
+/// A free path in `dir` for `name`: the name itself when free, else
+/// "stem (2).ext", "stem (3).ext" and so on. Paste never overwrites.
+fn unique_destination(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
+    let direct = dir.join(name);
+    if !direct.exists() {
+        return direct;
+    }
+    let path = Path::new(name);
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_owned());
+    let extension = path
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    for index in 2..10_000_u32 {
+        let candidate = dir.join(format!("{stem} ({index}){extension}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dir.join(format!("{stem} (copy){extension}"))
+}
+
+/// Move one file. A same-volume rename is instant; across drives the file is
+/// copied and the source removed only after the copy succeeds.
+fn move_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+    match std::fs::rename(source, destination) {
+        Ok(()) => Ok(()),
+        Err(rename_error) => {
+            std::fs::copy(source, destination)?;
+            std::fs::remove_file(source).map_err(|remove_error| {
+                let _ = std::fs::remove_file(destination);
+                if remove_error.kind() == std::io::ErrorKind::NotFound {
+                    rename_error
+                } else {
+                    remove_error
+                }
+            })
+        }
+    }
+}
+
 fn installed_row(
     ui: &mut egui::Ui,
     row: InstalledRow<'_>,
     confirm: &Option<String>,
     request: &mut ContentRequest,
-) {
+    selected: bool,
+    cut: bool,
+) -> Option<RowClickKind> {
     let InstalledRow {
         name,
         detail,
@@ -13779,62 +14746,136 @@ fn installed_row(
         disabled,
         is_dir,
     } = row;
-    ui.horizontal(|ui| {
-        let mut enabled = !disabled;
-        if !is_dir
-            && ui
-                .checkbox(&mut enabled, "")
-                .on_hover_text(if disabled {
-                    "Enable this item"
-                } else {
-                    "Disable this item"
-                })
-                .changed()
-        {
-            request.file_action = Some((
-                ModFileAction::Toggle { disabled },
-                path.to_path_buf(),
-                false,
-            ));
-        }
-        let width = (ui.available_width() - 72.0).max(60.0);
-        ui.allocate_ui_with_layout(
-            egui::vec2(width, 20.0),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.add(
-                    egui::Label::new(egui::RichText::new(name).size(10.5).color(if disabled {
-                        MUTED
+    let row_rect = egui::Rect::from_min_size(
+        ui.cursor().min,
+        egui::vec2(ui.available_width(), INSTALLED_ROW_HEIGHT),
+    );
+    // The interaction is registered before the widgets inside the row, so a
+    // click on the checkbox or Erase stays theirs and the rest of the row
+    // selects it.
+    let response = ui
+        .interact(
+            row_rect,
+            ui.make_persistent_id(("installed-row", path)),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    // Two placeholders are painted behind the row content once the row size is
+    // known: the selection wash and its accent rail.
+    let background = ui.painter().add(egui::Shape::Noop);
+    let rail = ui.painter().add(egui::Shape::Noop);
+    ui.allocate_ui_with_layout(
+        egui::vec2(row_rect.width(), INSTALLED_ROW_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_clip_rect(row_rect.intersect(ui.clip_rect()));
+            let mut enabled = !disabled;
+            if !is_dir
+                && ui
+                    .checkbox(&mut enabled, "")
+                    .on_hover_text(if disabled {
+                        "Enable this item"
                     } else {
-                        TEXT
-                    }))
-                    .truncate(),
-                )
-                .on_hover_text(detail);
-            },
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // A world is a whole save directory, so it keeps a confirmation
-            // step. Individual files are one click, matching instance erase.
-            if !is_dir {
-                if danger_button(ui, "Erase")
-                    .on_hover_text("Delete this file now. No confirmation.")
-                    .clicked()
-                {
-                    request.file_action = Some((ModFileAction::Delete, path.to_path_buf(), false));
-                }
-            } else if confirm.as_deref() == Some(name) {
-                if ui.small_button("Erase").clicked() {
-                    request.file_action = Some((ModFileAction::Delete, path.to_path_buf(), true));
-                }
-                if ui.small_button("Keep").clicked() {
-                    request.cancel_delete = true;
-                }
-            } else if ui.small_button("Erase").clicked() {
-                request.arm_delete = Some(name.to_owned());
+                        "Disable this item"
+                    })
+                    .changed()
+            {
+                request.file_action = Some((
+                    ModFileAction::Toggle { disabled },
+                    path.to_path_buf(),
+                    false,
+                ));
             }
+            let width = (ui.available_width() - 72.0).max(60.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, 20.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let color = if disabled || cut { MUTED } else { TEXT };
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(name).size(10.5).color(color))
+                            .truncate(),
+                    )
+                    .on_hover_text(if cut {
+                        format!("{detail}\nCut: Paste moves this file.")
+                    } else {
+                        detail.to_owned()
+                    });
+                },
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // A world is a whole save directory, so it keeps a confirmation
+                // step. Individual files are one click, matching instance erase.
+                if !is_dir {
+                    if danger_button(ui, "Erase")
+                        .on_hover_text("Delete this file now. No confirmation.")
+                        .clicked()
+                    {
+                        request.file_action =
+                            Some((ModFileAction::Delete, path.to_path_buf(), false));
+                    }
+                } else if confirm.as_deref() == Some(name) {
+                    if ui.small_button("Erase").clicked() {
+                        request.file_action =
+                            Some((ModFileAction::Delete, path.to_path_buf(), true));
+                    }
+                    if ui.small_button("Keep").clicked() {
+                        request.cancel_delete = true;
+                    }
+                } else if ui.small_button("Erase").clicked() {
+                    request.arm_delete = Some(name.to_owned());
+                }
+            });
+        },
+    );
+    if selected {
+        ui.painter().set(
+            background,
+            egui::Shape::rect_filled(row_rect, egui::Rounding::same(CORNER_SM), accent_wash()),
+        );
+        let rail_rect = egui::Rect::from_min_size(
+            row_rect.min + egui::vec2(1.0, 4.0),
+            egui::vec2(2.5, row_rect.height() - 8.0),
+        );
+        ui.painter().set(
+            rail,
+            egui::Shape::rect_filled(rail_rect, egui::Rounding::same(1.5), accent()),
+        );
+    } else if response.hovered() {
+        ui.painter().set(
+            background,
+            egui::Shape::rect_filled(row_rect, egui::Rounding::same(CORNER_SM), SURFACE_HOVER),
+        );
+    }
+    if response.clicked() {
+        let (ctrl, shift) = ui.input(|input| {
+            (
+                input.modifiers.command || input.modifiers.ctrl,
+                input.modifiers.shift,
+            )
         });
-    });
+        Some(row_click_kind(ctrl, shift))
+    } else {
+        None
+    }
+}
+
+/// Clear a managed runtime path when an instance changes Minecraft version.
+/// The path belongs to the version that installed it, and a stale major can
+/// break the new version's launch. A path outside `<root>/runtime` is the
+/// user's own JDK and stays. Returns true when the path was cleared.
+fn clear_stale_managed_java(previous_version: &str, saved: &mut Instance) -> bool {
+    if previous_version.eq_ignore_ascii_case(&saved.mc_version) {
+        return false;
+    }
+    let managed = saved
+        .java_path
+        .as_ref()
+        .is_some_and(|path| path.starts_with(saved.root.join("runtime")));
+    if managed {
+        saved.java_path = None;
+    }
+    managed
 }
 
 fn short_name(path: &Path) -> String {
@@ -14747,14 +15788,16 @@ mod tests {
     use super::{
         ARTWORK_EDGE, CheckState, EditAction, HandoffRequest, INSTANCE_NAME_FIELD_ID,
         InstalledFile, InstalledScan, InstanceHealth, KaelisApp, ModSort, ModView, PATH_FIELD_IDS,
-        StatusKind, TEXT_FIELD_IDS, apply_pack_artwork, auto_scale_for, auto_scale_for_settled,
-        build_mod_rows, center_square, clipboard_picture, content_list_text, count_noun,
+        RowClickKind, StatusKind, TEXT_FIELD_IDS, apply_pack_artwork, apply_row_click,
+        auto_scale_for, auto_scale_for_settled, build_mod_rows, center_square,
+        clear_stale_managed_java, clipboard_picture, content_list_text, count_noun,
         decode_image_payload, decode_instance_icon, decode_mod_icon, draw_instance_avatar,
         draw_mod_icon, edit_action_event, expand_dropped, filter_tokens, has_extension,
         https_icon_url, install_state_key, instance_content_summary, instance_matches,
         instance_name_conflict, is_text_field, looks_like_svg, merge_launch_command, mod_item_key,
-        note_preview, parse_handoff, parse_instance_json, parse_jvm_args, paste_text,
-        relative_last_played, scan_installed, significant_tokens, slugify, store_instance_artwork,
+        move_file, note_preview, parse_handoff, parse_instance_json, parse_jvm_args, paste_text,
+        prune_selection, relative_last_played, row_click_kind, scan_installed, select_all_visible,
+        significant_tokens, slugify, store_instance_artwork, unique_destination,
         valid_instance_version, visible_mod_indices, window_icon,
     };
     use kaelis_api::accounts::LauncherSettings;
@@ -15764,6 +16807,122 @@ mod tests {
             assert!(TEXT_FIELD_IDS.contains(&id), "{id} is not a text field");
         }
         assert!(!is_text_field(egui::Id::new("not-a-field")));
+    }
+
+    #[test]
+    fn version_change_clears_only_a_managed_java_path() {
+        let root = PathBuf::from("C:/data/instances/demo");
+        // The saved record now names 1.21.8; it was 26.4.1 before the edit.
+        let mut managed = Instance::new("demo", "Demo", "1.21.8", "vanilla", root.clone());
+        managed.java_path = Some(root.join("runtime/java-runtime-epsilon/25/bin/java.exe"));
+        assert!(clear_stale_managed_java("26.4.1", &mut managed));
+        assert_eq!(managed.java_path, None);
+        // The same version keeps its runtime.
+        let mut same = Instance::new("demo", "Demo", "26.4.1", "vanilla", root.clone());
+        same.java_path = Some(root.join("runtime/java-runtime-epsilon/25/bin/java.exe"));
+        assert!(!clear_stale_managed_java("26.4.1", &mut same));
+        assert!(same.java_path.is_some());
+        // A JDK the user chose outside the instance stays after a change.
+        let mut custom = Instance::new("demo", "Demo", "1.21.8", "vanilla", root);
+        custom.java_path = Some(PathBuf::from("C:/Program Files/Java/jdk-21/bin/java.exe"));
+        assert!(!clear_stale_managed_java("26.4.1", &mut custom));
+        assert!(custom.java_path.is_some());
+    }
+
+    #[test]
+    fn installed_selection_handles_plain_ctrl_shift_and_select_all() {
+        let visible: Vec<PathBuf> = ["a.jar", "b.jar", "c.jar", "d.jar"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        assert_eq!(row_click_kind(false, false), RowClickKind::Plain);
+        assert_eq!(row_click_kind(true, false), RowClickKind::Toggle);
+        assert_eq!(row_click_kind(false, true), RowClickKind::Range);
+        let mut selection = Vec::new();
+        let mut anchor = None;
+        // Plain click selects one row and sets the anchor.
+        apply_row_click(
+            &mut selection,
+            &mut anchor,
+            &visible,
+            &visible[1],
+            RowClickKind::Plain,
+        );
+        assert_eq!(selection, vec![visible[1].clone()]);
+        assert_eq!(anchor, Some(visible[1].clone()));
+        // Ctrl click adds, then removes, without touching the rest.
+        apply_row_click(
+            &mut selection,
+            &mut anchor,
+            &visible,
+            &visible[3],
+            RowClickKind::Toggle,
+        );
+        assert_eq!(selection, vec![visible[1].clone(), visible[3].clone()]);
+        apply_row_click(
+            &mut selection,
+            &mut anchor,
+            &visible,
+            &visible[1],
+            RowClickKind::Toggle,
+        );
+        assert_eq!(selection, vec![visible[3].clone()]);
+        // Shift click selects the whole range between anchor and click.
+        anchor = Some(visible[0].clone());
+        apply_row_click(
+            &mut selection,
+            &mut anchor,
+            &visible,
+            &visible[2],
+            RowClickKind::Range,
+        );
+        assert_eq!(selection, visible[0..=2].to_vec());
+        // A reversed range still yields the rows in screen order.
+        anchor = Some(visible[3].clone());
+        apply_row_click(
+            &mut selection,
+            &mut anchor,
+            &visible,
+            &visible[1],
+            RowClickKind::Range,
+        );
+        assert_eq!(selection, visible[1..=3].to_vec());
+        // Select all marks every row shown.
+        select_all_visible(&mut selection, &mut anchor, &visible);
+        assert_eq!(selection, visible);
+        assert_eq!(anchor, Some(visible[0].clone()));
+        // A later scan that lost rows prunes them and a stale anchor.
+        let remaining = vec![visible[0].clone(), visible[3].clone()];
+        anchor = Some(visible[2].clone());
+        prune_selection(&mut selection, &mut anchor, &remaining);
+        assert_eq!(selection, remaining);
+        assert_eq!(anchor, None);
+    }
+
+    #[test]
+    fn paste_never_overwrites_and_move_keeps_content() {
+        let root = scratch_dir("paste");
+        let target = root.join("target");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("mod.jar"), b"old").unwrap();
+        let free = unique_destination(&target, std::ffi::OsStr::new("mod.jar"));
+        assert_eq!(free, target.join("mod (2).jar"));
+        std::fs::write(target.join("mod (2).jar"), b"old").unwrap();
+        assert_eq!(
+            unique_destination(&target, std::ffi::OsStr::new("mod.jar")),
+            target.join("mod (3).jar")
+        );
+        assert_eq!(
+            unique_destination(&target, std::ffi::OsStr::new("other.jar")),
+            target.join("other.jar")
+        );
+        let source = root.join("source.jar");
+        std::fs::write(&source, b"payload").unwrap();
+        let moved = target.join("moved.jar");
+        move_file(&source, &moved).unwrap();
+        assert!(!source.exists());
+        assert_eq!(std::fs::read(&moved).unwrap(), b"payload");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

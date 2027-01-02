@@ -14,18 +14,26 @@ updated: 2027-01-02
 
 # Kaelis Roadmap
 
+## After 0.4.23
+
+0.4.23 makes Erase cancel a live download, fixes version-change launches
+(manifest classpath, stale managed Java, repair re-check), adds a complete
+selection/action model to the installed content list, and tightens download,
+scan-cache and erase paths. The real version-change launch test (26.4.1 →
+1.21.8) now exists and passed on the local machine.
+
+1. **Next dependency migrations, one at a time with a size and startup
+   measurement:** eframe/egui 0.28 → 0.38 and reqwest 0.12 → 0.13.
+2. **Manual checks still open:** tray-restore click on a published EXE,
+   Windows 10 rounded region, a GUI-driven erase-during-download check.
+3. **Size review:** the 0.4.21 size profile still holds; measure per-crate with
+   `cargo bloat` before pinning anything.
+
 ## After 0.4.22
 
 0.4.22 adds text-edit buttons and Ctrl/Cmd + A/C/X/V in every text field, plus
 startup and update work. Sizes moved +0.05–0.19 % over 0.4.21; no new
 benchmark was run.
-
-1. **Next dependency migrations, one at a time with a size and startup
-   measurement:** eframe/egui 0.28 → 0.38 and reqwest 0.12 → 0.13.
-2. **Manual checks still open:** tray-restore click on a published EXE, a real
-   version switch on a test instance, Windows 10 rounded region.
-3. **Size review:** the 0.4.21 size profile still holds; measure per-crate with
-   `cargo bloat` before pinning anything.
 
 ## After 0.4.21
 
