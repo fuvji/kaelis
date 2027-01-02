@@ -171,18 +171,14 @@ async fn sha1_path(path: PathBuf) -> Result<String, DownloadError> {
 /// exercise a live transfer without the network; release builds never allow
 /// plain HTTP.
 fn url_is_allowed(url: &reqwest::Url) -> bool {
-    if url.scheme() == "https" {
-        return true;
+    match url.scheme() {
+        "https" => true,
+        #[cfg(test)]
+        "http" => url
+            .host_str()
+            .is_some_and(|host| matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]")),
+        _ => false,
     }
-    #[cfg(test)]
-    {
-        if url.scheme() == "http"
-            && let Some(host) = url.host_str()
-        {
-            return matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]");
-        }
-    }
-    false
 }
 
 async fn download_once(

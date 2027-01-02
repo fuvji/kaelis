@@ -1922,7 +1922,7 @@ mod tests {
         );
         // Step 5: really start the game when asked to.
         if launch_seconds > 0 {
-            let _ = kaelis_core::running::clear(&instance_id);
+            kaelis_core::running::clear(&instance_id);
             let log = EphemeralLog::new(20_000);
             let (stop_sender, stop_receiver) = tokio::sync::watch::channel(false);
             let log_for_run = log.clone();
