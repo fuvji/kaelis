@@ -855,6 +855,7 @@ pub(crate) enum GuiEvent {
         result: Result<egui::ColorImage, String>,
     },
     /// The tray icon could not be created; the window works without it.
+    #[cfg(windows)]
     TrayUnavailable,
     Versions(Result<VersionManifest, String>),
     /// A newer published launcher build, if GitHub has one.
@@ -5332,6 +5333,7 @@ impl KaelisApp {
 
     fn handle_event(&mut self, context: &egui::Context, event: GuiEvent) {
         match event {
+            #[cfg(windows)]
             GuiEvent::TrayUnavailable => {
                 if self.status == "Ready" {
                     self.status = "Ready · system tray unavailable".to_owned();
