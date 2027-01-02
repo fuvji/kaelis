@@ -99,6 +99,12 @@ updated: 2027-01-02
   carries the same `site/index.html` values and `site/downloads/SHA256SUMS.txt`
   (615 B, matches the release copy). `/downloads/Kaelis.exe` and
   `/downloads/Kaelis-Setup.exe` return 404 (assets stay on Releases).
+- Post-release commit `a262a04` (release record and hydrated fallbacks):
+  Deploy site run `53333509562` success; CI run `53333509598` (Site assets,
+  Windows, Ubuntu, macOS-15-intel) success. The live page matches the repo
+  fallbacks slot for slot and its `downloads/SHA256SUMS.txt` equals the
+  release copy. Backup `fuvji/kaelis-backup` main is at `a262a04` with tag
+  `v0.4.22`.
 - Latest release resolves `v0.4.22`.
 
 ## 0.4.21
