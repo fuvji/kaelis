@@ -3,16 +3,29 @@ type: reference
 summary: Measured post-0.4.15 candidates, maintenance and deferred Kaelis work.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-30
+last_touched: 2027-01-02
 title: Kaelis Roadmap
 tags:
   - kaelis
   - roadmap
 status: active
-updated: 2026-12-30
+updated: 2027-01-02
 ---
 
 # Kaelis Roadmap
+
+## After 0.4.22
+
+0.4.22 adds text-edit buttons and Ctrl/Cmd + A/C/X/V in every text field, plus
+startup and update work. Sizes moved +0.05–0.19 % over 0.4.21; no new
+benchmark was run.
+
+1. **Next dependency migrations, one at a time with a size and startup
+   measurement:** eframe/egui 0.28 → 0.38 and reqwest 0.12 → 0.13.
+2. **Manual checks still open:** tray-restore click on a published EXE, a real
+   version switch on a test instance, Windows 10 rounded region.
+3. **Size review:** the 0.4.21 size profile still holds; measure per-crate with
+   `cargo bloat` before pinning anything.
 
 ## After 0.4.21
 

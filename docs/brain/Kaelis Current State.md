@@ -15,17 +15,18 @@ updated: 2027-01-02
 # Kaelis Current State
 
 > [!info] Snapshot
-> Current release **v0.4.21** (2026-12-31). Size release on the 0.4.20
-> dependency set: the release profile uses `opt-level = "z"` with fat LTO, one
-> codegen unit, abort-on-panic and stripped symbols. Published EXE
-> 11,369,472 B, down 6,323,200 B (−35.7 %) from 0.4.20 and 5,824,512 B
-> (−33.9 %) from 0.4.19; other artifacts are 26.5–32.3 % smaller than 0.4.20
-> and 24–34 % smaller than 0.4.19. No UI, copy or layout change; the 0.4.19 14-facet aurora crystal, Above normal priority and
-> compact 960×600 window stand.
+> Current release **v0.4.22** (2027-01-02). Text-editing release on the 0.4.21
+> size profile: Select all / Copy / Cut / Paste buttons under every text field
+> and Ctrl/Cmd + A/C/X/V in every field, clipboard file paste, preload and tray
+> host threads, off-thread DWM frame, staged quiet updates and a scanline icon.
+> Published EXE 11,389,952 B, up 20,480 B (+0.18 %) from 0.4.21's 11,369,472 B;
+> the other artifacts moved +0.05–0.19 %. No bar, rail or layout change; the
+> 0.4.19 14-facet aurora crystal, Above normal priority and compact 960×600
+> window stand.
 
 ## Repo
 
-- Working branch `main`; latest tag `v0.4.21` (see release record below).
+- Working branch `main`; latest tag `v0.4.22` (see release record below).
 
 ## 0.4.22
 
@@ -70,6 +71,35 @@ updated: 2027-01-02
     65 gui, 14 launcher).
   - `tools/check-mark.ps1`: pass (14 polygons).
   - clippy: not installed in the local toolchain; CI is the gate.
+
+### Release record (released)
+
+- Tag `v0.4.22` (lightweight) on `479dc7e`, pushed 2027-01-02.
+- CI run `53302076070` (run #187: Site assets, Ubuntu, Windows, macOS):
+  success. Earlier runs on `5331f5c` failed clippy (run 185) and Ubuntu
+  dead-code checks (run 186); `c1dc34f` fixed clippy and `479dc7e` gated the
+  tray-unavailable event to Windows.
+- Release run `53303621033` (Linux, Windows, macOS universal, Publish): success.
+  GitHub Release `507661919` "Kaelis v0.4.22" published 2027-01-02T13:44:43Z.
+  Release body lifted from README `## What's new in 0.4.22` (1,288 chars).
+- Assets: EXE 11,389,952 B `c989aaa1…`, setup 4,578,677 B `18ccd109…`, DMG
+  12,759,307 B `661f020b…`, macOS ZIP 11,095,371 B `6beca659…`, deb 5,976,042 B
+  `bbad3012…`, AppImage 7,760,376 B `4565a486…`, tar.gz 7,334,239 B
+  `bf22eb0c…`, KAELIS-LINKS.txt 16,720 B `664fa819…`, SHA256SUMS.txt 615 B
+  `b90d9e16…`.
+- Compare with 0.4.21 (EXE 11,369,472 B): EXE +20,480 B (+0.18 %), setup
+  +8,632 B (+0.19 %), DMG +12,173 B (+0.10 %), macOS ZIP +15,134 B (+0.14 %),
+  deb +6,618 B (+0.11 %), AppImage +4,096 B (+0.05 %), tar.gz +8,356 B
+  (+0.11 %). The size profile and library set are unchanged; the growth is the
+  new text-edit code, tray host thread and manifest. No new benchmark was run.
+- `tools/hydrate-site.ps1` hydrated two display sizes (EXE 10.9 MB, DMG
+  12.2 MB) and all seven hashes at deploy time. Pages run `53305690216`
+  (`workflow_dispatch` from Publish) succeeded on `479dc7e`; the live page
+  shows v0.4.22 and EXE hash `c989aaa1…`. Commit of the hydrated fallbacks
+  carries the same `site/index.html` values and `site/downloads/SHA256SUMS.txt`
+  (615 B, matches the release copy). `/downloads/Kaelis.exe` and
+  `/downloads/Kaelis-Setup.exe` return 404 (assets stay on Releases).
+- Latest release resolves `v0.4.22`.
 
 ## 0.4.21
 
@@ -418,7 +448,7 @@ updated: 2027-01-02
   blobs, vault graph or grain layer in 0.4.18.
 - Smart picker and direct rows cover Windows EXE/setup, macOS DMG/ZIP and Linux
   `.deb`/AppImage/`tar.gz`. No Windows ZIP.
-- The committed size/hash fallbacks hold the hydrated v0.4.21 digests.
+- The committed size/hash fallbacks hold the hydrated v0.4.22 digests.
 - Six real Minecraft screenshots from minecraft.net replaced the generated
   scenes; the gallery credits Mojang Studios.
 - The 26 s film, poster and captions were rebuilt from the new captures and the
