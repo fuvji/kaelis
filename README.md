@@ -15,7 +15,7 @@ Native Rust for Windows, macOS, and Linux.</p>
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.4.21-70a5ff">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.4.22-70a5ff">
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2e70e8">
   <img alt="Idle CPU" src="https://img.shields.io/badge/idle%20CPU-0.00%25-3fb950">
   <img alt="License" src="https://img.shields.io/badge/license-proprietary-8b949e">
@@ -165,6 +165,26 @@ no Azure registration, no client id, no secret. Every sign-in is exchanged
 through Xbox Live → XSTS → Minecraft Services, so an account without Java
 Edition is refused at sign-in rather than at launch. The refresh token lives in
 the OS credential store; the access token stays in zeroising memory.
+
+## What's new in 0.4.22
+
+- **Edit text with buttons or keys.** Every text field and text area has a
+  compact row of thin, rounded buttons under it: **Select all**, **Copy**,
+  **Cut**, and **Paste**. Select all always selects the whole field. Paste
+  inserts at the cursor and keeps undo working. Ctrl/Cmd + A/C/X/V work in the
+  same fields, and the focused field keeps them even while the pointer rests
+  on a list row.
+- **Paste what you copied.** A file copied in Explorer pastes its full path
+  into the Import file, Java and artwork fields, and its name into search
+  boxes. The artwork picture button is now **Paste image**; Ctrl/Cmd + V still
+  pastes a copied picture as artwork when no text field has focus.
+- **Faster first frame.** Instances, cards, accounts and automation load on a
+  preload thread; the tray icon builds on its own thread on Windows; the DWM
+  frame attributes and fullscreen-optimization flag are set off the UI thread.
+- **Quieter updates.** On Windows a verified newer release is swapped into
+  place for the next start without a restart or console.
+- **Lighter start-up work.** The window icon is rasterised with scanline spans,
+  and the executable embeds a DPI-aware, long-path-aware manifest.
 
 ## What's new in 0.4.21
 

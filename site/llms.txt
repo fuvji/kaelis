@@ -1,5 +1,5 @@
 # Kaelis — machine-readable project summary
-# https://fuvji.github.io/kaelis/llms.txt (v0.4.21)
+# https://fuvji.github.io/kaelis/llms.txt (v0.4.22)
 
 > Kaelis is a tiny native Rust Minecraft launcher for Windows, macOS, and Linux,
 > built by fuvji (known across the modding scene as epufk).

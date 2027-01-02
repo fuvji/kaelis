@@ -1753,6 +1753,12 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
         // the default instead of opening a sliver or an off-screen panel.
         restored_window_size(launcher_settings.window_size)
     };
+    // The instance list, its cards, the accounts and the automation rules are
+    // read while the graphics context is being created, so they are already
+    // in memory when the first frame asks for them.
+    let preload = std::sync::Arc::new(std::sync::Mutex::new(kaelis_gui::start_preload(
+        launcher_settings.clone(),
+    )));
     // The app creator is consumed by a backend that fails before the window
     // exists, so the handoff server and sweeper wait in slots that only the
     // attempt that really starts the event loop takes from.
@@ -1767,6 +1773,7 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
         let options = native_options(renderer, window_size, start_hidden);
         let handoff = std::sync::Arc::clone(&handoff);
         let sweeper = std::sync::Arc::clone(&sweeper);
+        let preload = std::sync::Arc::clone(&preload);
         let client = client.clone();
         let handle = handle.clone();
         let launcher_settings = launcher_settings.clone();
@@ -1775,13 +1782,14 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
             options,
             Box::new(move |creation| {
                 let handoff = handoff.lock().ok().and_then(|mut slot| slot.take());
+                let preload = preload.lock().ok().and_then(|mut slot| slot.take());
                 let sweeper = match sweeper.lock().ok().and_then(|mut slot| slot.take()) {
                     Some(sweeper) => sweeper,
                     // Only a retry reaches this: keep the same app shape with
                     // a finished task instead of a second sweeper.
                     None => handle.spawn(async {}),
                 };
-                Ok(Box::new(kaelis_gui::KaelisApp::new(
+                let app = kaelis_gui::KaelisApp::new(
                     creation,
                     client,
                     handle,
@@ -1789,7 +1797,10 @@ fn run_gui(handoff: Option<HandoffServer>, start_hidden: bool) -> ExitCode {
                     handoff,
                     launcher_settings,
                     start_hidden,
-                )))
+                    window_size,
+                    preload,
+                );
+                Ok(Box::new(app))
             }),
         ) {
             Ok(()) => {

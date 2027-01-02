@@ -3,6 +3,7 @@ fn main() {
         return;
     }
     println!("cargo:rerun-if-changed=kaelis.rc");
+    println!("cargo:rerun-if-changed=kaelis.exe.manifest");
     println!("cargo:rerun-if-changed=../../assets/kaelis.ico");
     embed_resource::compile("kaelis.rc", embed_resource::NONE)
         .manifest_optional()

@@ -184,9 +184,11 @@ pub fn apply(update: &PreparedUpdate) -> Result<(), String> {
     })
 }
 
-/// Rename, copy, and start the replacement, all before this process exits.
+/// Move the running build aside and put the verified copy in its place, without
+/// starting anything. Returns the backup path; on failure the original build is
+/// back where it was.
 #[cfg(windows)]
-fn swap_in_place(update: &PreparedUpdate) -> Result<(), String> {
+fn replace_build(update: &PreparedUpdate) -> Result<PathBuf, String> {
     let backup = update.target.with_extension("exe.old");
     // A backup from an earlier update is unlocked by now: the build it replaced
     // is long gone, and the running build is never the backup.
@@ -199,6 +201,31 @@ fn swap_in_place(update: &PreparedUpdate) -> Result<(), String> {
         let _ = std::fs::rename(&backup, &update.target);
         return Err(format!("could not install the verified build: {error}"));
     }
+    Ok(backup)
+}
+
+/// Put a verified newer build in place for the next start, without restarting.
+///
+/// The quiet update path: the release is discovered, its checksum verified,
+/// and the executable swapped while this build keeps running from the renamed
+/// backup. The next launch — after Quit, or after signing in again — starts the
+/// new version. Returns the staged version, or `None` when this build is
+/// current or the release is not installable. The backup is removed by the
+/// next start-up (`purge_old_build`), because this process still runs from it.
+#[cfg(windows)]
+pub async fn stage_next_launch(client: &reqwest::Client) -> Result<Option<String>, String> {
+    let Some(update) = prepare(client).await? else {
+        return Ok(None);
+    };
+    replace_build(&update)?;
+    let _ = std::fs::remove_file(&update.staged);
+    Ok(Some(update.version))
+}
+
+/// Rename, copy, and start the replacement, all before this process exits.
+#[cfg(windows)]
+fn swap_in_place(update: &PreparedUpdate) -> Result<(), String> {
+    let backup = replace_build(update)?;
     if let Err(error) = start_replacement(&update.target) {
         // A build that was never started is worse than the one known to run.
         let _ = std::fs::remove_file(&update.target);
@@ -608,6 +635,50 @@ cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc  Kaelis-Portabl
         );
         assert!(!staged.exists(), "the download is consumed by the swap");
         let backup = root.join("Kaelis.exe.old");
+        assert!(
+            backup.exists(),
+            "the replaced build is kept until the next start-up"
+        );
+        super::remove_backup(&target);
+        assert!(!backup.exists(), "the next start-up deletes the backup");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The quiet path swaps the files and starts nothing: the verified build
+    /// must be in place for the next start, with the old one kept as backup.
+    #[cfg(windows)]
+    #[test]
+    fn the_staged_update_is_in_place_for_the_next_start() {
+        let root = std::env::temp_dir().join(format!(
+            "kaelis-stage-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::SystemTime::UNIX_EPOCH)
+                .map(|age| age.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&root).expect("temp dir");
+        let system = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
+        let where_exe = PathBuf::from(system).join("System32\\where.exe");
+        let target = root.join("Kaelis.exe");
+        let staged = root.join("Kaelis-9.9.9.exe");
+        std::fs::copy(&where_exe, &target).expect("installed build");
+        std::fs::copy(&where_exe, &staged).expect("verified download");
+        let mut new_bytes = std::fs::read(&staged).expect("read download");
+        new_bytes.extend_from_slice(b"kaelis-quiet-test");
+        std::fs::write(&staged, &new_bytes).expect("mark the download");
+
+        let update = PreparedUpdate {
+            version: "9.9.9-quiet".to_owned(),
+            staged: staged.clone(),
+            target: target.clone(),
+        };
+        let backup = super::replace_build(&update).expect("the quiet swap must succeed");
+        assert_eq!(
+            std::fs::read(&target).expect("installed build"),
+            new_bytes,
+            "the verified download must be in place for the next start"
+        );
         assert!(
             backup.exists(),
             "the replaced build is kept until the next start-up"

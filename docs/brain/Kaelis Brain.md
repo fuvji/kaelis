@@ -37,19 +37,17 @@ copy it into Obsidian with
 ## Current snapshot
 
 - Current release: **v0.4.21** (2026-12-31) — see [[Kaelis Current State]]
-  for the tag, run IDs and asset digests.
-- Workspace: **0.4.21** — size release on the 0.4.20 dependency set: the
-  release profile uses `opt-level = "z"` with fat LTO, one codegen unit,
-  abort-on-panic and stripped symbols; generated `windows-sys` keeps
-  `opt-level = 1` and 16 codegen units because the size-tuned single unit
-  stalled rustc 1.100.1 on the local Windows host. No code, UI or copy
-  change. Published EXE
-  17,692,672 B → 11,369,472 B (−6,323,200 B, −35.7 %), and 0.4.19's
-  17,193,984 B is −5,824,512 B (−33.9 %). `zip` 9.10.1, `tray-icon` 0.29,
-  `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23, `sha1`/`sha2`/`md-5`
-  0.11, `windows-sys` 0.101, CI actions v7/v8, Rust 1.100.1; `eframe`/`egui`
-  0.28 and `reqwest` 0.12 stay for separate migrations.
-- Product page: https://fuvji.github.io/kaelis/ (0.4.21 copy on main; the live
+  for the tag, run IDs and asset digests. 0.4.22 is on main, in release.
+- Workspace: **0.4.22** — text editing buttons (Select all, Copy, Cut, Paste)
+  and Ctrl/Cmd + A/C/X/V in every text field; clipboard file paste with full
+  path in path fields; preload thread for instances/cards/accounts/automation,
+  Windows tray host thread, DWM frame work off the UI thread, staged quiet
+  updates on Windows, scanline icon rasteriser, DPI-aware manifest. Built on
+  the 0.4.21 size profile and the 0.4.20 libraries (`zip` 9.10.1,
+  `tray-icon` 0.29, `rfd` 0.18, `resvg` 0.51, `qrcode` 0.15, `base64` 0.23,
+  `sha1`/`sha2`/`md-5` 0.11, `windows-sys` 0.101, Rust 1.100.1; `eframe`/`egui`
+  0.28 and `reqwest` 0.12 stay for separate migrations).
+- Product page: https://fuvji.github.io/kaelis/ (0.4.22 copy on main; the live
   copy is hydrated from the release).
 - Private full-source mirror: `fuvji/kaelis-backup` (private repository, full
   history and tags). The public `fuvji/kaelis` stays public because Releases and

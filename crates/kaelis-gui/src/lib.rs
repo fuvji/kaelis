@@ -114,6 +114,66 @@ const INSTALLED_FILTER_ID: &str = "kaelis-installed-filter";
 /// Focus handle for the artwork field, so Ctrl+V can tell an image paste from
 /// an ordinary text paste.
 const ARTWORK_FIELD_ID: &str = "kaelis-artwork-field";
+/// Stable focus handles for every other text field and text area. The edit
+/// buttons and the clipboard fallback reach the field's own state (cursor,
+/// selection, undo) through these ids instead of guessing which buffer to
+/// change.
+const INSTANCE_NAME_FIELD_ID: &str = "kaelis-edit-name";
+const INSTANCE_GROUP_FIELD_ID: &str = "kaelis-edit-group";
+const INSTANCE_VERSION_FIELD_ID: &str = "kaelis-edit-version";
+const INSTANCE_NOTES_FIELD_ID: &str = "kaelis-edit-notes";
+const INSTANCE_JAVA_FIELD_ID: &str = "kaelis-edit-java";
+const INSTANCE_QUICK_JOIN_FIELD_ID: &str = "kaelis-edit-quick-join";
+const INSTANCE_JVM_ARGS_FIELD_ID: &str = "kaelis-edit-jvm-args";
+const INSTANCE_GAME_ARGS_FIELD_ID: &str = "kaelis-edit-game-args";
+const INSTANCE_ENV_FIELD_ID: &str = "kaelis-edit-env";
+const INSTANCE_PRE_LAUNCH_FIELD_ID: &str = "kaelis-edit-pre-launch";
+const INSTANCE_POST_EXIT_FIELD_ID: &str = "kaelis-edit-post-exit";
+const NEW_INSTANCE_NAME_FIELD_ID: &str = "kaelis-new-instance-name";
+const MANUAL_URL_FIELD_ID: &str = "kaelis-manual-url";
+const MANUAL_PATH_FIELD_ID: &str = "kaelis-manual-path";
+const OFFLINE_NAME_FIELD_ID: &str = "kaelis-offline-name";
+const AUTOMATION_NAME_FIELD_ID: &str = "kaelis-automation-name";
+const AUTOMATION_WHEN_FIELD_ID: &str = "kaelis-automation-when";
+const AUTOMATION_COMMAND_FIELD_ID: &str = "kaelis-automation-command";
+const SETTINGS_JVM_ARGS_FIELD_ID: &str = "kaelis-settings-jvm-args";
+/// Every text field and text area the manager draws. A focused one keeps
+/// Ctrl/Cmd + V for editing; a copied picture only becomes artwork when no
+/// text field owns the shortcut.
+const TEXT_FIELD_IDS: [&str; 23] = [
+    MOD_SEARCH_ID,
+    INSTANCE_FILTER_ID,
+    INSTALLED_FILTER_ID,
+    ARTWORK_FIELD_ID,
+    INSTANCE_NAME_FIELD_ID,
+    INSTANCE_GROUP_FIELD_ID,
+    INSTANCE_VERSION_FIELD_ID,
+    INSTANCE_NOTES_FIELD_ID,
+    INSTANCE_JAVA_FIELD_ID,
+    INSTANCE_QUICK_JOIN_FIELD_ID,
+    INSTANCE_JVM_ARGS_FIELD_ID,
+    INSTANCE_GAME_ARGS_FIELD_ID,
+    INSTANCE_ENV_FIELD_ID,
+    INSTANCE_PRE_LAUNCH_FIELD_ID,
+    INSTANCE_POST_EXIT_FIELD_ID,
+    NEW_INSTANCE_NAME_FIELD_ID,
+    MANUAL_URL_FIELD_ID,
+    MANUAL_PATH_FIELD_ID,
+    OFFLINE_NAME_FIELD_ID,
+    AUTOMATION_NAME_FIELD_ID,
+    AUTOMATION_WHEN_FIELD_ID,
+    AUTOMATION_COMMAND_FIELD_ID,
+    SETTINGS_JVM_ARGS_FIELD_ID,
+];
+/// Fields that hold a file path: a file copied in the file manager pastes its
+/// full path there. Other fields take the file's name for a new search.
+const PATH_FIELD_IDS: [&str; 3] = [
+    MANUAL_PATH_FIELD_ID,
+    INSTANCE_JAVA_FIELD_ID,
+    ARTWORK_FIELD_ID,
+];
+/// egui temp-memory key of the edit action queued by a visible button.
+const PENDING_EDIT_KEY: &str = "kaelis-pending-text-edit";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -794,6 +854,8 @@ pub(crate) enum GuiEvent {
         id: String,
         result: Result<egui::ColorImage, String>,
     },
+    /// The tray icon could not be created; the window works without it.
+    TrayUnavailable,
     Versions(Result<VersionManifest, String>),
     /// A newer published launcher build, if GitHub has one.
     LauncherRelease(Option<LauncherRelease>),
@@ -938,7 +1000,7 @@ pub struct KaelisApp {
     runtime: Handle,
     sender: mpsc::UnboundedSender<GuiEvent>,
     receiver: mpsc::UnboundedReceiver<GuiEvent>,
-    _tray: Option<tray::TrayController>,
+    tray: Option<tray::TrayHost>,
     sweeper: Option<tokio::task::JoinHandle<()>>,
     governor: FrameGovernor,
     /// When the window last lost focus; the idle hibernation timer.
@@ -1147,10 +1209,9 @@ pub struct KaelisApp {
     ui_switches_saved: UiSwitches,
     /// Whether the compositor has been asked for rounded corners yet, and how
     /// many frames the ask has been retried for.
-    #[cfg(windows)]
-    window_frame_cleared: bool,
-    #[cfg(windows)]
-    window_frame_tries: u8,
+    /// Set after the first frame is built. The native window is still hidden
+    /// while that frame paints, so the idle switch waits for this flag.
+    painted_once: bool,
     /// The window is hidden because a game started, not by the user. Only this
     /// case restores the window automatically when the last game exits.
     hidden_for_game: bool,
@@ -1286,6 +1347,8 @@ impl KaelisApp {
         handoff: Option<HandoffServer>,
         launcher_settings: LauncherSettings,
         start_hidden: bool,
+        window_size: [f32; 2],
+        preload: Option<std::thread::JoinHandle<StartupData>>,
     ) -> Self {
         // Start-up housekeeping is disk and keychain work with no deadline, so
         // it runs on the worker pool while the first frame is being built
@@ -1294,6 +1357,13 @@ impl KaelisApp {
             // Settings no longer asks for a CurseForge key, so any key an older
             // build stored is removed once instead of sitting unused.
             kaelis_api::secrets::forget_legacy_curseforge_key();
+            // Fullscreen optimizations stay off for this executable, the same
+            // flag the Compatibility tab writes, so the compositor never takes
+            // the window over with its own flip presentation.
+            platform::disable_fullscreen_optimizations();
+            // Rounded corners, no border, dark frame: set on the compositor
+            // while the first frame paints instead of in front of it.
+            platform::setup_window_frame();
             // A finished update leaves its script and, after an aborted
             // download, a partial file behind. Only files old enough to be
             // abandoned are touched, so a swap still running is never
@@ -1332,7 +1402,7 @@ impl KaelisApp {
                     }
                 });
         }
-        let tray = tray::TrayController::install(creation.egui_ctx.clone(), sender.clone()).ok();
+        let tray = tray::TrayHost::start(creation.egui_ctx.clone(), sender.clone());
         if start_hidden {
             platform::begin_hidden_start(creation.egui_ctx.clone());
         }
@@ -1348,7 +1418,13 @@ impl KaelisApp {
                 .style_mut(|style| style.interaction.tooltip_delay = f32::INFINITY);
         }
 
-        let instances = Instance::load_all().unwrap_or_default();
+        // The instance list, its cards, the accounts and the automation rules
+        // were read on the preload thread while the graphics context was being
+        // created, so this join usually returns at once.
+        let startup = preload
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_else(|| StartupData::load(&launcher_settings));
+        let instances = startup.instances;
         let selected_instance = instances.first().map(|instance| instance.id.clone());
         let screenshot_path = std::env::var_os("KAELIS_SCREENSHOT").map(PathBuf::from);
         let current_tab = match std::env::var("KAELIS_SCREENSHOT_TAB")
@@ -1362,11 +1438,21 @@ impl KaelisApp {
             _ => Tab::Overview,
         };
         let saved_scale = launcher_settings.ui_scale.clamp(0.0, 2.0);
-        if saved_scale > 0.0 {
-            // A remembered manual scale wins over the automatic step.
+        // The scale is settled before the first frame: a remembered manual step
+        // is applied as-is, and the automatic step is resolved from the window
+        // height that was requested. Resolving it later painted the first frame
+        // at 1.0 and then repainted it at the final step.
+        let (auto_basis, initial_zoom) = if saved_scale > 0.0 {
             creation.egui_ctx.set_zoom_factor(saved_scale);
-        }
-        let accounts = migrated_accounts(&launcher_settings);
+            (0.0, saved_scale)
+        } else {
+            let zoom = auto_scale_for(window_size[1]);
+            if (zoom - 1.0).abs() > 0.001 {
+                creation.egui_ctx.set_zoom_factor(zoom);
+            }
+            (window_size[1], zoom)
+        };
+        let accounts = startup.accounts;
         let saved_offline = launcher_settings.offline_account.trim();
         let saved_offline_valid = valid_username(saved_offline);
         // Older settings files have no explicit mode. A saved Microsoft token
@@ -1382,7 +1468,9 @@ impl KaelisApp {
         };
         // Both integrations are zero-setup now: Microsoft uses a one-click code
         // and CurseForge answers through the public mirror of its v1 API.
-        let status = if tray.is_some() {
+        // On Windows the tray is built on its own thread and reports back when
+        // it cannot start; everywhere else it exists by now.
+        let status = if tray.is_available() || cfg!(windows) {
             "Ready".to_owned()
         } else {
             "Ready · system tray unavailable".to_owned()
@@ -1408,7 +1496,8 @@ impl KaelisApp {
         // Automation is the one file users are expected to edit by hand, so it
         // loads on its own and a parse failure becomes a visible line instead
         // of a crash or a silent empty list.
-        let (automation_store, automation_warning) = Automation::load();
+        let automation_store = startup.automation;
+        let automation_warning = startup.automation_warning;
         let automation_log = automation_warning.into_iter().collect::<Vec<_>>();
         let mut app = Self {
             platforms: ModPlatformClient::new(http.clone()),
@@ -1416,7 +1505,7 @@ impl KaelisApp {
             runtime,
             sender,
             receiver,
-            _tray: tray,
+            tray: Some(tray),
             sweeper: Some(sweeper),
             governor: FrameGovernor {
                 focused: true,
@@ -1430,7 +1519,7 @@ impl KaelisApp {
             status,
             status_kind: StatusKind::Info,
             instances,
-            instance_cards: HashMap::new(),
+            instance_cards: startup.cards,
             instance_icons: HashMap::new(),
             instance_icon_paths: HashMap::new(),
             editing: None,
@@ -1568,10 +1657,10 @@ impl KaelisApp {
             settings_ram_mb: 4096,
             settings_jvm_args: String::new(),
             ui_scale: saved_scale,
-            auto_scale_pending: saved_scale <= 0.0,
-            auto_basis: 0.0,
+            auto_scale_pending: false,
+            auto_basis,
             keyboard_nav: false,
-            applied_zoom: if saved_scale > 0.0 { saved_scale } else { 1.0 },
+            applied_zoom: initial_zoom,
             screenshot_path,
             screenshot_frame: 0,
             // Async work (a live mod search, an install) needs more than the
@@ -1588,10 +1677,7 @@ impl KaelisApp {
             launch_at_startup: launcher_settings.launch_at_startup,
             window_size: launcher_settings.window_size,
             window_size_due: None,
-            #[cfg(windows)]
-            window_frame_cleared: false,
-            #[cfg(windows)]
-            window_frame_tries: 0,
+            painted_once: false,
             ui_switches_saved: UiSwitches {
                 show_snapshots: launcher_settings.show_snapshots,
                 show_alpha: launcher_settings.show_alpha,
@@ -1624,7 +1710,6 @@ impl KaelisApp {
             app.scan_for_accounts(&creation.egui_ctx, false);
         }
         app.clean_junk_now(creation.egui_ctx.clone());
-        app.refresh_instance_cards();
         if let Some(id) = app.selected_instance.clone() {
             app.select_instance(&id);
         }
@@ -1670,6 +1755,13 @@ impl KaelisApp {
                 .filter(|release| {
                     kaelis_api::release::is_newer(env!("CARGO_PKG_VERSION"), &release.version)
                 });
+            #[cfg(windows)]
+            if release.is_some() {
+                // Quiet background update: the verified build is put in place
+                // now, so the next start is already the new version. Nothing
+                // restarts and nothing interrupts the player.
+                let _ = kaelis_api::updater::stage_next_launch(&client).await;
+            }
             send_event(&sender, &repaint, GuiEvent::LauncherRelease(release));
         });
     }
@@ -2259,9 +2351,11 @@ impl KaelisApp {
         });
     }
 
-    /// Ctrl+V fallback for every text field we own. egui delivers a paste event
+    /// Ctrl/Cmd+V fallback for every text field. egui delivers a paste event
     /// for text, but a file copied in Explorer is a Windows file list, not
-    /// text, so nothing would arrive and the field would look broken.
+    /// text, so nothing would arrive and the field would look broken. A focused
+    /// text field always owns the shortcut; a picture on the clipboard only
+    /// becomes artwork when no text field has focus.
     fn handle_paste_fallback(&mut self, context: &egui::Context) {
         let (pressed, delivered) = context.input(|input| {
             (
@@ -2276,38 +2370,33 @@ impl KaelisApp {
             return;
         }
         let focused = context.memory(|memory| memory.focused());
-        // A picture anywhere on the clipboard becomes artwork: people copy a
-        // screenshot or an icon file and press Ctrl+V, not "open the editor
-        // and find the file". Text pastes still belong to the focused field.
-        if focused != Some(egui::Id::new(ARTWORK_FIELD_ID)) {
-            let has_picture = clipboard_picture().is_ok();
-            let has_picture_file = clipboard_artwork_file().is_some()
-                && (self.editing.is_some() || self.current_tab == Tab::Instances);
-            if has_picture || has_picture_file {
+        if let Some(id) = focused.filter(|id| is_text_field(*id)) {
+            if delivered {
+                return;
+            }
+            // Ctrl+V over the artwork field means "the picture I copied".
+            if id == egui::Id::new(ARTWORK_FIELD_ID) {
                 self.paste_clipboard_artwork(context);
                 return;
             }
-        }
-        if delivered {
-            return;
-        }
-        if focused == Some(egui::Id::new(ARTWORK_FIELD_ID)) {
-            self.paste_clipboard_artwork(context);
-            return;
-        }
-        let Some(text) = clipboard_query_text() else {
-            return;
-        };
-        let buffers: [(&str, &mut String); 3] = [
-            (MOD_SEARCH_ID, &mut self.mod_query),
-            (INSTALLED_FILTER_ID, &mut self.installed_filter),
-            (INSTANCE_FILTER_ID, &mut self.instance_filter),
-        ];
-        for (id, buffer) in buffers {
-            if focused == Some(egui::Id::new(id)) {
-                buffer.push_str(&text);
-                break;
+            // A copied file has no text event: paste its path or name as a real
+            // paste event, so the field keeps its cursor, its selection, and
+            // its undo history exactly as a text paste does.
+            if let Some(text) = clipboard_paste_text(id) {
+                context.input_mut(|input| {
+                    input.events.push(egui::Event::Paste(paste_text(text)));
+                });
             }
+            return;
+        }
+        // No text field owns the shortcut: a picture anywhere on the clipboard
+        // becomes artwork. People copy a screenshot or an icon file and press
+        // Ctrl+V, not "open the editor and find the file".
+        let has_picture = clipboard_picture().is_ok();
+        let has_picture_file = clipboard_artwork_file().is_some()
+            && (self.editing.is_some() || self.current_tab == Tab::Instances);
+        if has_picture || has_picture_file {
+            self.paste_clipboard_artwork(context);
         }
     }
 
@@ -4943,7 +5032,7 @@ impl KaelisApp {
         // the user wants back, so the final geometry is written here as well as
         // by the settle timer.
         self.persist_settings();
-        self._tray = None;
+        self.tray = None;
         std::process::exit(0)
     }
 
@@ -5240,6 +5329,11 @@ impl KaelisApp {
 
     fn handle_event(&mut self, context: &egui::Context, event: GuiEvent) {
         match event {
+            GuiEvent::TrayUnavailable => {
+                if self.status == "Ready" {
+                    self.status = "Ready · system tray unavailable".to_owned();
+                }
+            }
             GuiEvent::ModpackInstalled { generation, result } => {
                 if generation != self.modpack_generation {
                     return;
@@ -7151,24 +7245,7 @@ impl KaelisApp {
     }
 
     fn refresh_instance_cards(&mut self) {
-        self.instance_cards.clear();
-        self.instance_cards
-            .extend(self.instances.iter().map(|instance| {
-                (
-                    instance.id.clone(),
-                    InstanceCard {
-                        detail: format!(
-                            "Minecraft {} · {} · {} MiB",
-                            instance.mc_version, instance.loader, instance.ram_mb
-                        ),
-                        content: instance_content_summary(&instance.root),
-                        last_played: relative_last_played(instance.last_played_unix),
-                        notes: instance.notes.trim().to_owned(),
-                        notes_preview: note_preview(&instance.notes),
-                        health: InstanceHealth::check(instance),
-                    },
-                )
-            }));
+        self.instance_cards = build_instance_cards(&self.instances);
     }
 
     fn select_instance(&mut self, id: &str) {
@@ -7266,7 +7343,8 @@ impl KaelisApp {
                         if window_control(ui, control, tooltip).clicked() {
                             context.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
                         }
-                        let tray_available = self._tray.is_some();
+                        let tray_available =
+                            self.tray.as_ref().is_some_and(tray::TrayHost::is_available);
                         let minimize_tooltip = if tray_available {
                             "Minimize to tray"
                         } else {
@@ -7762,28 +7840,44 @@ impl KaelisApp {
                         "General",
                         "Identity, version, and notes",
                         |ui| {
-                            editor_row(ui, "Name", |ui| {
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut edit.name)
-                                        .desired_width(210.0),
-                                );
-                            });
-                            editor_row(ui, "Group", |ui| {
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut self.edit_group)
-                                        .hint_text("Optional, e.g. Favourites")
-                                        .desired_width(210.0),
-                                );
-                            });
+                            editor_text_row(
+                                ui,
+                                "Name",
+                                egui::Id::new(INSTANCE_NAME_FIELD_ID),
+                                |ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut edit.name)
+                                            .id(egui::Id::new(INSTANCE_NAME_FIELD_ID))
+                                            .desired_width(210.0),
+                                    );
+                                },
+                            );
+                            editor_text_row(
+                                ui,
+                                "Group",
+                                egui::Id::new(INSTANCE_GROUP_FIELD_ID),
+                                |ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut self.edit_group)
+                                            .id(egui::Id::new(INSTANCE_GROUP_FIELD_ID))
+                                            .hint_text("Optional, e.g. Favourites")
+                                            .desired_width(210.0),
+                                    );
+                                },
+                            );
                             editor_row(ui, "Minecraft", |ui| {
                                 if self.versions.is_empty() {
                                     // The manifest may still be loading; typing a
                                     // valid id stays possible, but a loaded list is
                                     // the normal path.
-                                    ui.add(
-                                        egui::TextEdit::singleline(&mut edit.mc_version)
-                                            .desired_width(128.0),
-                                    );
+                                    ui.vertical(|ui| {
+                                        ui.add(
+                                            egui::TextEdit::singleline(&mut edit.mc_version)
+                                                .id(egui::Id::new(INSTANCE_VERSION_FIELD_ID))
+                                                .desired_width(128.0),
+                                        );
+                                        edit_toolbar(ui, egui::Id::new(INSTANCE_VERSION_FIELD_ID));
+                                    });
                                 } else {
                                     egui::ComboBox::from_id_source(
                                         "kaelis-instance-version",
@@ -7842,10 +7936,12 @@ impl KaelisApp {
                             ui.label(egui::RichText::new("Notes").size(10.0).color(MUTED));
                             ui.add(
                                 egui::TextEdit::multiline(&mut self.edit_notes)
+                                    .id(egui::Id::new(INSTANCE_NOTES_FIELD_ID))
                                     .desired_rows(3)
                                     .hint_text("Load order, pack notes, reminders…")
                                     .desired_width(210.0),
                             );
+                            edit_toolbar(ui, egui::Id::new(INSTANCE_NOTES_FIELD_ID));
                         },
                     );
                     editor_section(
@@ -7853,8 +7949,11 @@ impl KaelisApp {
                         "Appearance",
                         "Card artwork",
                         |ui| {
-                            editor_row(ui, "Artwork", |ui| {
-                                ui.vertical(|ui| {
+                            editor_text_row(
+                                ui,
+                                "Artwork",
+                                egui::Id::new(ARTWORK_FIELD_ID),
+                                |ui| {
                                     ui.add(
                                         egui::TextEdit::singleline(&mut self.edit_icon)
                                             .id(egui::Id::new(ARTWORK_FIELD_ID))
@@ -7875,8 +7974,8 @@ impl KaelisApp {
                                             browse_artwork = true;
                                         }
                                         if ui
-                                            .button("Paste")
-                                            .on_hover_text("Use the picture on the clipboard.")
+                                            .button("Paste image")
+                                            .on_hover_text("Use the picture on the clipboard as artwork.")
                                             .clicked()
                                         {
                                             paste_artwork = true;
@@ -7896,8 +7995,8 @@ impl KaelisApp {
                                             paste_artwork = true;
                                         }
                                     });
-                                });
-                            });
+                                },
+                            );
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 draw_instance_avatar(ui, preview_icon.as_ref(), edit);
@@ -7970,16 +8069,24 @@ impl KaelisApp {
                         "Java & memory",
                         "Leave Java empty to use the managed runtime",
                         |ui| {
-                            editor_row(ui, "Java", |ui| {
-                                ui.add(
-                                egui::TextEdit::singleline(&mut self.edit_java)
-                                    .hint_text("Managed runtime or java.exe")
-                                    .desired_width(210.0),
-                                );
-                                if ui.small_button("Clear").clicked() {
-                                    self.edit_java.clear();
-                                }
-                            });
+                            editor_text_row(
+                                ui,
+                                "Java",
+                                egui::Id::new(INSTANCE_JAVA_FIELD_ID),
+                                |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.add(
+                                            egui::TextEdit::singleline(&mut self.edit_java)
+                                                .id(egui::Id::new(INSTANCE_JAVA_FIELD_ID))
+                                                .hint_text("Managed runtime or java.exe")
+                                                .desired_width(210.0),
+                                        );
+                                        if ui.small_button("Clear").clicked() {
+                                            self.edit_java.clear();
+                                        }
+                                    });
+                                },
+                            );
                             ui.add_space(2.0);
                             ui.label(
                                 egui::RichText::new("Maximum heap")
@@ -8041,13 +8148,19 @@ impl KaelisApp {
                                     );
                                 });
                             });
-                            editor_row(ui, "Quick join", |ui| {
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut self.edit_quick_join)
-                                        .hint_text("play.example.net:25565")
-                                        .desired_width(210.0),
-                                );
-                            });
+                            editor_text_row(
+                                ui,
+                                "Quick join",
+                                egui::Id::new(INSTANCE_QUICK_JOIN_FIELD_ID),
+                                |ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut self.edit_quick_join)
+                                            .id(egui::Id::new(INSTANCE_QUICK_JOIN_FIELD_ID))
+                                            .hint_text("play.example.net:25565")
+                                            .desired_width(210.0),
+                                    );
+                                },
+                            );
                             ui.label(
                                 egui::RichText::new(
                                     "Uses quick-play on 1.20+ and the legacy server/port pair on older clients.",
@@ -8073,11 +8186,13 @@ impl KaelisApp {
                             |ui| {
                                 ui.add(
                                     egui::TextEdit::multiline(&mut self.edit_jvm_args)
+                                        .id(egui::Id::new(INSTANCE_JVM_ARGS_FIELD_ID))
                                         .code_editor()
                                         .desired_rows(3)
                                         .hint_text("-XX:+AlwaysPreTouch")
                                         .desired_width(210.0),
                                 );
+                                edit_toolbar(ui, egui::Id::new(INSTANCE_JVM_ARGS_FIELD_ID));
                             },
                         );
                         editor_section(
@@ -8087,11 +8202,13 @@ impl KaelisApp {
                             |ui| {
                                 ui.add(
                                     egui::TextEdit::multiline(&mut self.edit_game_args)
+                                        .id(egui::Id::new(INSTANCE_GAME_ARGS_FIELD_ID))
                                         .code_editor()
                                         .desired_rows(3)
                                         .hint_text("--demo")
                                         .desired_width(210.0),
                                 );
+                                edit_toolbar(ui, egui::Id::new(INSTANCE_GAME_ARGS_FIELD_ID));
                             },
                         );
                         editor_section(
@@ -8101,11 +8218,13 @@ impl KaelisApp {
                             |ui| {
                                 ui.add(
                                     egui::TextEdit::multiline(&mut self.edit_env)
+                                        .id(egui::Id::new(INSTANCE_ENV_FIELD_ID))
                                         .code_editor()
                                         .desired_rows(3)
                                         .hint_text("JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF-8")
                                         .desired_width(210.0),
                                 );
+                                edit_toolbar(ui, egui::Id::new(INSTANCE_ENV_FIELD_ID));
                             },
                         );
                         editor_section(
@@ -8120,9 +8239,11 @@ impl KaelisApp {
                                 );
                                 ui.add(
                                     egui::TextEdit::singleline(&mut self.edit_pre_launch)
+                                        .id(egui::Id::new(INSTANCE_PRE_LAUNCH_FIELD_ID))
                                         .hint_text("Optional command")
                                         .desired_width(210.0),
                                 );
+                                edit_toolbar(ui, egui::Id::new(INSTANCE_PRE_LAUNCH_FIELD_ID));
                                 ui.label(
                                     egui::RichText::new("After exit")
                                         .size(10.0)
@@ -8130,9 +8251,11 @@ impl KaelisApp {
                                 );
                                 ui.add(
                                     egui::TextEdit::singleline(&mut self.edit_post_exit)
+                                        .id(egui::Id::new(INSTANCE_POST_EXIT_FIELD_ID))
                                         .hint_text("Optional command")
                                         .desired_width(210.0),
                                 );
+                                edit_toolbar(ui, egui::Id::new(INSTANCE_POST_EXIT_FIELD_ID));
                                 ui.label(
                                     egui::RichText::new(
                                         "Hooks time out after 120 seconds and never block the launch.",
@@ -8299,6 +8422,7 @@ impl KaelisApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.new_instance_name)
+                            .id(egui::Id::new(NEW_INSTANCE_NAME_FIELD_ID))
                             .hint_text("Instance name")
                             .desired_width((ui.available_width() * 0.24).clamp(176.0, 360.0)),
                     );
@@ -8422,7 +8546,9 @@ impl KaelisApp {
                     {
                         self.export_instance_archive(instance, context);
                     }
-                });                ui.horizontal_wrapped(|ui| {
+                });
+                edit_toolbar(ui, egui::Id::new(NEW_INSTANCE_NAME_FIELD_ID));
+                ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut self.show_snapshots, "Snapshots");
                     ui.checkbox(&mut self.show_alpha, "Old alpha");
                     ui.checkbox(&mut self.show_beta, "Old beta");
@@ -8503,6 +8629,7 @@ impl KaelisApp {
                 );
             }
         });
+        edit_toolbar(ui, egui::Id::new(INSTANCE_FILTER_ID));
         if self.instances.is_empty() {
             Self::glass_frame().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -9174,14 +9301,19 @@ impl KaelisApp {
                     self.content_import_open = !self.content_import_open;
                 }
             });
+            edit_toolbar(ui, egui::Id::new(MOD_SEARCH_ID));
             if self.content_import_open {
                 ui.add_space(4.0);
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("LINK").size(9.0).strong().color(MUTED));
+                    ui.add_sized(
+                        [38.0, 20.0],
+                        egui::Label::new(egui::RichText::new("LINK").size(9.0).strong().color(MUTED)),
+                    );
                     ui.add_enabled(
                         !self.manual_busy,
                         egui::TextEdit::singleline(&mut self.manual_url)
+                            .id(egui::Id::new(MANUAL_URL_FIELD_ID))
                             .hint_text("Project page or direct .jar/.zip/.mrpack link")
                             .desired_width(300.0),
                     );
@@ -9198,10 +9330,20 @@ impl KaelisApp {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("FILE").size(9.0).strong().color(MUTED));
+                    ui.add_space(45.0);
+                    ui.add_enabled_ui(!self.manual_busy, |ui| {
+                        edit_toolbar(ui, egui::Id::new(MANUAL_URL_FIELD_ID));
+                    });
+                });
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [38.0, 20.0],
+                        egui::Label::new(egui::RichText::new("FILE").size(9.0).strong().color(MUTED)),
+                    );
                     ui.add_enabled(
                         !self.manual_busy,
                         egui::TextEdit::singleline(&mut self.manual_path)
+                            .id(egui::Id::new(MANUAL_PATH_FIELD_ID))
                             .hint_text("C:\\Downloads\\sodium.jar or pack.mrpack")
                             .desired_width(300.0),
                     );
@@ -9225,6 +9367,12 @@ impl KaelisApp {
                     if self.manual_busy {
                         ui.add(egui::Spinner::new().size(13.0));
                     }
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(45.0);
+                    ui.add_enabled_ui(!self.manual_busy, |ui| {
+                        edit_toolbar(ui, egui::Id::new(MANUAL_PATH_FIELD_ID));
+                    });
                 });
                 if !self.manual_status.is_empty() {
                     ui.label(
@@ -10312,6 +10460,7 @@ impl KaelisApp {
                     check_updates = true;
                 }
             });
+            edit_toolbar(ui, egui::Id::new(INSTALLED_FILTER_ID));
             if check_updates {
                 request.check_updates = true;
             }
@@ -10926,6 +11075,7 @@ impl KaelisApp {
                 }
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut self.offline_name)
+                        .id(egui::Id::new(OFFLINE_NAME_FIELD_ID))
                         .hint_text("Username")
                         .desired_width(150.0),
                 );
@@ -10964,6 +11114,11 @@ impl KaelisApp {
                     self.auth_device = None;
                     self.auth_status = "Sign-in cancelled.".to_owned();
                 }
+            });
+            ui.horizontal(|ui| {
+                // Line the edit buttons up under the name field, past the head.
+                ui.add_space(31.0);
+                edit_toolbar(ui, egui::Id::new(OFFLINE_NAME_FIELD_ID));
             });
             // Import is its own row: it starts under the name field, not in
             // the avatar column, and a single leading label names it.
@@ -11147,23 +11302,33 @@ impl KaelisApp {
             );
         }
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.automation_draft_name)
-                    .hint_text("Name (optional)")
-                    .desired_width(132.0),
-            );
-            ui.add(
-                egui::TextEdit::singleline(&mut self.automation_draft_when)
-                    .hint_text("when")
-                    .desired_width(96.0),
-            );
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.automation_draft_name)
+                        .id(egui::Id::new(AUTOMATION_NAME_FIELD_ID))
+                        .hint_text("Name (optional)")
+                        .desired_width(132.0),
+                );
+                edit_toolbar(ui, egui::Id::new(AUTOMATION_NAME_FIELD_ID));
+            });
+            ui.vertical(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.automation_draft_when)
+                        .id(egui::Id::new(AUTOMATION_WHEN_FIELD_ID))
+                        .hint_text("when")
+                        .desired_width(96.0),
+                );
+                edit_toolbar(ui, egui::Id::new(AUTOMATION_WHEN_FIELD_ID));
+            });
         });
         ui.add(
             egui::TextEdit::singleline(&mut self.automation_draft_command)
+                .id(egui::Id::new(AUTOMATION_COMMAND_FIELD_ID))
                 .hint_text("Command — for example ./backup.sh or dir mods")
                 .desired_width(f32::INFINITY),
         );
+        edit_toolbar(ui, egui::Id::new(AUTOMATION_COMMAND_FIELD_ID));
         ui.horizontal(|ui| {
             let label = if self.automation_editing.is_some() {
                 "Save"
@@ -11418,10 +11583,12 @@ impl KaelisApp {
             );
             ui.add(
                 egui::TextEdit::multiline(&mut self.settings_jvm_args)
+                    .id(egui::Id::new(SETTINGS_JVM_ARGS_FIELD_ID))
                     .code_editor()
                     .desired_rows(2)
                     .hint_text("JVM arguments — one per line"),
             );
+            edit_toolbar(ui, egui::Id::new(SETTINGS_JVM_ARGS_FIELD_ID));
             let selected_index = self
                 .selected_instance
                 .as_deref()
@@ -11736,6 +11903,10 @@ impl eframe::App for KaelisApp {
     }
 
     fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        // A visible edit button posts its action here, before any widget is
+        // drawn, so the field it belongs to handles it like its shortcut.
+        apply_pending_edit(context);
+        keep_cut_to_selection(context);
         // The title-bar close button takes the same instant path as Quit. A
         // graceful toolkit shutdown would first paint a frame, then join every
         // worker; settings are already on disk, so there is nothing to gain by
@@ -11881,7 +12052,14 @@ impl eframe::App for KaelisApp {
         // that was shown for one frame — while work in progress keeps the normal
         // schedule, so a download or a repair the user started is never slowed
         // down by a focus change.
-        platform::set_idle_mode(platform::window_is_hidden() || (!focused && !self.is_busy()));
+        // The first frame is built while the native window is still hidden
+        // (it is shown right after that paint), so the idle switch waits for
+        // one built frame: a window about to appear is not idle, and lowering
+        // the process priority here cost a scheduler round trip before the
+        // first pixel. A sign-in launch enters idle mode before this frame.
+        platform::set_idle_mode(
+            self.painted_once && (platform::window_is_hidden() || (!focused && !self.is_busy())),
+        );
         // Screenshot mode walks a fixed number of frames, so it must keep
         // repainting even when nothing is animating.
         self.governor.animating = self.is_busy() || self.screenshot_path.is_some();
@@ -11891,17 +12069,13 @@ impl eframe::App for KaelisApp {
         // actually changed.
         self.persist_switches_if_changed();
         self.track_window_size(context);
+        // The compositor attributes were set on a worker thread while this
+        // frame was being built. This is the fallback for a worker that could
+        // not finish; it never runs on the first frame, which is the one the
+        // window appears after.
         #[cfg(windows)]
-        if !self.window_frame_cleared {
-            // The compositor needs the real handle, which exists once the
-            // window does. A retry is bounded so a system that never answers
-            // cannot turn this into a repaint loop, and a system that answers
-            // with an error (Windows 10) is done on the first try.
-            self.window_frame_cleared = platform::clear_window_frame();
-            if !self.window_frame_cleared && self.window_frame_tries < 4 {
-                self.window_frame_tries += 1;
-                context.request_repaint();
-            }
+        if self.painted_once && !platform::window_frame_cleared() {
+            platform::clear_window_frame();
         }
         // Windows 11 rounds from DWM; Windows 10 needs the region fallback.
         // The call is a no-op after DWM accepted the native corner preference.
@@ -11936,6 +12110,7 @@ impl eframe::App for KaelisApp {
             .show(context, |ui| self.show_tab(ui, context));
         self.show_content_preview(context);
         self.show_drop_overlay(context);
+        self.painted_once = true;
         self.capture_screenshot(context);
     }
 }
@@ -11965,10 +12140,234 @@ fn dropped_paths(context: &egui::Context) -> Option<Vec<PathBuf>> {
     (!paths.is_empty()).then_some(paths)
 }
 
-/// A search field drawn as one quiet pill: a painted magnifier, the text, one
-/// paste action, and a clear action that appears only when there is something
-/// to clear. The painted glyphs keep the same shape on every platform, unlike
-/// a font icon, and the whole pill lights up while the field has focus.
+/// What a visible text-edit button asks its field to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EditAction {
+    SelectAll,
+    Copy,
+    Cut,
+    Paste,
+}
+
+/// One queued edit-button action: the field it belongs to, and the action. It
+/// lives for a single frame in egui's temp memory.
+#[derive(Clone, Copy, Debug)]
+struct PendingEdit {
+    target: egui::Id,
+    action: EditAction,
+}
+
+impl Default for PendingEdit {
+    fn default() -> Self {
+        Self {
+            target: egui::Id::NULL,
+            action: EditAction::SelectAll,
+        }
+    }
+}
+
+fn is_text_field(id: egui::Id) -> bool {
+    TEXT_FIELD_IDS
+        .iter()
+        .any(|known| id == egui::Id::new(known))
+}
+
+fn queue_edit(context: &egui::Context, target: egui::Id, action: EditAction) {
+    context.data_mut(|data| {
+        data.insert_temp(
+            egui::Id::new(PENDING_EDIT_KEY),
+            PendingEdit { target, action },
+        );
+    });
+    // Run the action on the next frame even when the window is idle.
+    context.request_repaint();
+}
+
+/// The egui event a queued action posts to its field. It is the same event the
+/// window layer sends for the keyboard shortcut, so the field's own edit path
+/// moves the cursor, replaces the selection, and feeds the undo history.
+fn edit_action_event(action: EditAction, target: egui::Id) -> Option<egui::Event> {
+    match action {
+        EditAction::SelectAll => Some(egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }),
+        EditAction::Copy => Some(egui::Event::Copy),
+        EditAction::Cut => Some(egui::Event::Cut),
+        EditAction::Paste => {
+            clipboard_paste_text(target).map(|text| egui::Event::Paste(paste_text(text)))
+        }
+    }
+}
+
+/// Clipboard text shaped for egui's paste path: Windows clipboards carry CRLF
+/// line endings, and a text area expects plain newlines.
+fn paste_text(text: String) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Run the action a visible edit button queued on the previous frame. The field
+/// gets focus again, and the event goes in before any widget is drawn, so the
+/// focused field handles it exactly as it handles Ctrl/Cmd + A/C/X/V.
+fn apply_pending_edit(context: &egui::Context) {
+    let Some(pending) =
+        context.data_mut(|data| data.remove_temp::<PendingEdit>(egui::Id::new(PENDING_EDIT_KEY)))
+    else {
+        return;
+    };
+    let Some(event) = edit_action_event(pending.action, pending.target) else {
+        return;
+    };
+    context.memory_mut(|memory| memory.request_focus(pending.target));
+    context.input_mut(|input| input.events.push(event));
+}
+
+/// Ctrl/Cmd + X and the Cut button must not wipe a field when nothing is
+/// selected: egui's cut handler treats an empty selection as "cut all". With a
+/// selection the event passes through untouched.
+fn keep_cut_to_selection(context: &egui::Context) {
+    let Some(focused) = context.memory(|memory| memory.focused()) else {
+        return;
+    };
+    if !is_text_field(focused) {
+        return;
+    }
+    let Some(state) = egui::widgets::text_edit::TextEditState::load(context, focused) else {
+        return;
+    };
+    let Some(range) = state.cursor.char_range() else {
+        return;
+    };
+    if range.primary != range.secondary {
+        return;
+    }
+    context.input_mut(|input| {
+        input
+            .events
+            .retain(|event| !matches!(event, egui::Event::Cut));
+    });
+}
+
+/// Compact edit actions for one text field or text area: Select all, Copy,
+/// Cut, and Paste, drawn directly under the field. Thin text in small rounded
+/// capsules, quiet at rest. Each button posts the same event as its keyboard
+/// shortcut to the field it sits under, so the result never depends on what
+/// the pointer hovers.
+fn edit_toolbar(ui: &mut egui::Ui, target: egui::Id) {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+        ui.spacing_mut().button_padding = egui::vec2(6.0, 1.0);
+        {
+            let widgets = &mut ui.style_mut().visuals.widgets;
+            for (widget, fill_alpha, stroke, foreground) in [
+                (&mut widgets.inactive, 0, egui::Stroke::NONE, MUTED),
+                (
+                    &mut widgets.hovered,
+                    12,
+                    egui::Stroke::new(1.0_f32, BORDER),
+                    TEXT,
+                ),
+                (
+                    &mut widgets.active,
+                    22,
+                    egui::Stroke::new(1.0_f32, BORDER_BRIGHT),
+                    TEXT,
+                ),
+            ] {
+                let fill = egui::Color32::from_rgba_unmultiplied(255, 255, 255, fill_alpha);
+                widget.weak_bg_fill = fill;
+                widget.bg_fill = fill;
+                widget.bg_stroke = stroke;
+                widget.fg_stroke = egui::Stroke::new(1.0_f32, foreground);
+            }
+        }
+        ui.horizontal(|ui| {
+            let context = ui.ctx().clone();
+            let shortcut = |key: egui::Key| {
+                context.format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, key))
+            };
+            let buttons = [
+                (
+                    "Select all",
+                    EditAction::SelectAll,
+                    format!(
+                        "Select all the text in this field ({}).",
+                        shortcut(egui::Key::A)
+                    ),
+                ),
+                (
+                    "Copy",
+                    EditAction::Copy,
+                    format!(
+                        "Copy the selection, or the whole field when nothing is selected ({}).",
+                        shortcut(egui::Key::C)
+                    ),
+                ),
+                (
+                    "Cut",
+                    EditAction::Cut,
+                    format!(
+                        "Cut the selection to the clipboard ({}).",
+                        shortcut(egui::Key::X)
+                    ),
+                ),
+                (
+                    "Paste",
+                    EditAction::Paste,
+                    format!(
+                        "Paste at the cursor ({}); undo still works.",
+                        shortcut(egui::Key::V)
+                    ),
+                ),
+            ];
+            for (label, action, hint) in buttons {
+                let button = ui
+                    .add(
+                        egui::Button::new(egui::RichText::new(label).size(9.5))
+                            .frame(true)
+                            .min_size(egui::vec2(0.0, 18.0))
+                            .rounding(egui::Rounding::same(9.0)),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(hint);
+                if button.clicked() {
+                    queue_edit(ui.ctx(), target, action);
+                }
+            }
+        });
+    });
+}
+
+/// A labelled editor row whose control is a text field: the field sits where
+/// every other row's control sits, and the compact edit buttons hang directly
+/// under it, aligned to its left edge.
+fn editor_text_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    target: egui::Id,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    ui.horizontal_top(|ui| {
+        ui.add_sized(
+            [64.0, CONTROL_HEIGHT],
+            egui::Label::new(egui::RichText::new(label).size(10.0).color(MUTED)),
+        );
+        ui.vertical(|ui| {
+            add(ui);
+            edit_toolbar(ui, target);
+        });
+    });
+    ui.add_space(3.0);
+}
+
+/// A search field drawn as one quiet pill: a painted magnifier, the text, and
+/// a clear action that appears only when there is something to clear. The
+/// painted glyphs keep the same shape on every platform, unlike a font icon,
+/// and the whole pill lights up while the field has focus. Paste and the other
+/// edit actions sit in the toolbar directly under the pill.
 fn search_pill(
     ui: &mut egui::Ui,
     buffer: &mut String,
@@ -12004,12 +12403,14 @@ fn search_pill(
                 );
                 if magnifier
                     .on_hover_cursor(egui::CursorIcon::Text)
-                    .on_hover_text("Click to type, or use Paste for a link or file name.")
+                    .on_hover_text("Click to type, or use Paste below for a link or file name.")
                     .clicked()
                 {
                     ui.memory_mut(|memory| memory.request_focus(field));
                 }
-                let text_width = (width - 126.0).max(70.0);
+                // The clear action is fixed; everything else in the pill is
+                // the text itself.
+                let text_width = (width - 64.0).max(70.0);
                 let response = ui
                     .add_sized(
                         [text_width, 20.0],
@@ -12021,28 +12422,6 @@ fn search_pill(
                     .on_hover_text(
                         "Type a name, a link, or the name of a file copied in Explorer.",
                     );
-                // Paste lives inside the pill, where the user is already
-                // looking, as a word rather than a glyph nobody has to decode.
-                let paste = ui
-                    .add(
-                        egui::Button::new(egui::RichText::new("Paste").size(11.0).color(
-                            if buffer.is_empty() {
-                                MUTED
-                            } else {
-                                accent_soft()
-                            },
-                        ))
-                        .frame(false),
-                    )
-                    .on_hover_text("Paste text, a link, or a copied file name.")
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if paste.clicked()
-                    && let Some(pasted) = clipboard_query_text()
-                {
-                    buffer.clear();
-                    buffer.push_str(&pasted);
-                    ui.memory_mut(|memory| memory.request_focus(field));
-                }
                 let clear = egui::Button::new(egui::RichText::new("×").size(13.0).color(MUTED))
                     .frame(false)
                     .min_size(egui::vec2(16.0, 16.0));
@@ -12055,6 +12434,66 @@ fn search_pill(
             .inner
         })
         .inner
+}
+
+/// Disk work the first frame needs, read on a worker thread while the
+/// graphics context is being created. Every field is plain data; the join in
+/// [`KaelisApp::new`] only waits if the graphics setup was faster than the disk.
+pub struct StartupData {
+    instances: Vec<Instance>,
+    cards: HashMap<String, InstanceCard>,
+    accounts: Vec<SavedAccount>,
+    automation: Automation,
+    automation_warning: Option<String>,
+}
+
+impl StartupData {
+    fn load(settings: &LauncherSettings) -> Self {
+        let instances = Instance::load_all().unwrap_or_default();
+        let cards = build_instance_cards(&instances);
+        let accounts = migrated_accounts(settings);
+        let (automation, automation_warning) = Automation::load();
+        Self {
+            instances,
+            cards,
+            accounts,
+            automation,
+            automation_warning,
+        }
+    }
+}
+
+/// Start reading [`StartupData`] on its own thread. Returns `None` when the
+/// thread cannot be created; the caller then reads it inline.
+pub fn start_preload(settings: LauncherSettings) -> Option<std::thread::JoinHandle<StartupData>> {
+    std::thread::Builder::new()
+        .name("kaelis-preload".to_owned())
+        .spawn(move || StartupData::load(&settings))
+        .ok()
+}
+
+/// Card text for every instance: the installed content counts and the health
+/// checks touch the disk, so they run together in one pass off the UI thread.
+fn build_instance_cards(instances: &[Instance]) -> HashMap<String, InstanceCard> {
+    instances
+        .iter()
+        .map(|instance| {
+            (
+                instance.id.clone(),
+                InstanceCard {
+                    detail: format!(
+                        "Minecraft {} · {} · {} MiB",
+                        instance.mc_version, instance.loader, instance.ram_mb
+                    ),
+                    content: instance_content_summary(&instance.root),
+                    last_played: relative_last_played(instance.last_played_unix),
+                    notes: instance.notes.trim().to_owned(),
+                    notes_preview: note_preview(&instance.notes),
+                    health: InstanceHealth::check(instance),
+                },
+            )
+        })
+        .collect()
 }
 
 /// One coarse scale step per display size. Below a 640-point-tall window the
@@ -12823,6 +13262,7 @@ fn paint_tab_icon(painter: &egui::Painter, center: egui::Pos2, tab: Tab, color: 
     }
 }
 
+/// The window and taskbar icon: the brand mark at 64 px.
 pub fn window_icon() -> egui::IconData {
     mark::primary_icon(64)
 }
@@ -14159,20 +14599,26 @@ fn clipboard_files() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// What a pasted clipboard should become in a text field: its text, or the
-/// name of a copied file.
-fn clipboard_query_text() -> Option<String> {
+/// What a pasted clipboard should become in one text field: its text, the
+/// full path of a file copied in the file manager for a path field, or the
+/// file's name for a search field.
+fn clipboard_paste_text(target: egui::Id) -> Option<String> {
     if let Ok(text) = clipboard_text() {
         let text = text.trim();
         if !text.is_empty() {
             return Some(text.to_owned());
         }
     }
-    clipboard_files().first().map(|path| {
+    let files = clipboard_files();
+    let path = files.first()?;
+    if PATH_FIELD_IDS.iter().any(|id| target == egui::Id::new(id)) {
+        return Some(path.display().to_string());
+    }
+    Some(
         path.file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string())
-    })
+            .unwrap_or_else(|| path.display().to_string()),
+    )
 }
 
 /// The first image among the copied files, if any.
@@ -14294,16 +14740,17 @@ fn show_qr(ui: &mut egui::Ui, device: &DeviceCodeResponse) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ARTWORK_EDGE, CheckState, HandoffRequest, InstalledFile, InstalledScan, InstanceHealth,
-        KaelisApp, ModSort, ModView, StatusKind, apply_pack_artwork, auto_scale_for,
-        auto_scale_for_settled, build_mod_rows, center_square, clipboard_picture,
-        content_list_text, count_noun, decode_image_payload, decode_instance_icon, decode_mod_icon,
-        draw_instance_avatar, draw_mod_icon, expand_dropped, filter_tokens, has_extension,
+        ARTWORK_EDGE, CheckState, EditAction, HandoffRequest, INSTANCE_NAME_FIELD_ID,
+        InstalledFile, InstalledScan, InstanceHealth, KaelisApp, ModSort, ModView, PATH_FIELD_IDS,
+        StatusKind, TEXT_FIELD_IDS, apply_pack_artwork, auto_scale_for, auto_scale_for_settled,
+        build_mod_rows, center_square, clipboard_picture, content_list_text, count_noun,
+        decode_image_payload, decode_instance_icon, decode_mod_icon, draw_instance_avatar,
+        draw_mod_icon, edit_action_event, expand_dropped, filter_tokens, has_extension,
         https_icon_url, install_state_key, instance_content_summary, instance_matches,
-        instance_name_conflict, looks_like_svg, merge_launch_command, mod_item_key, note_preview,
-        parse_handoff, parse_instance_json, parse_jvm_args, relative_last_played, scan_installed,
-        significant_tokens, slugify, store_instance_artwork, valid_instance_version,
-        visible_mod_indices, window_icon,
+        instance_name_conflict, is_text_field, looks_like_svg, merge_launch_command, mod_item_key,
+        note_preview, parse_handoff, parse_instance_json, parse_jvm_args, paste_text,
+        relative_last_played, scan_installed, significant_tokens, slugify, store_instance_artwork,
+        valid_instance_version, visible_mod_indices, window_icon,
     };
     use kaelis_api::accounts::LauncherSettings;
     use kaelis_api::mods::{ContentKind, ModProvider, ModSearchItem};
@@ -15273,6 +15720,45 @@ mod tests {
         assert!(parse_instance_json("hello").is_none());
         // A record missing required fields is not an instance.
         assert!(parse_instance_json("{\"id\":\"x\"}").is_none());
+    }
+
+    #[test]
+    fn edit_toolbar_actions_post_the_keyboard_events() {
+        let any = egui::Id::new(INSTANCE_NAME_FIELD_ID);
+        assert!(matches!(
+            edit_action_event(EditAction::SelectAll, any),
+            Some(egui::Event::Key {
+                key: egui::Key::A,
+                pressed: true,
+                modifiers,
+                ..
+            }) if modifiers == egui::Modifiers::COMMAND
+        ));
+        assert!(matches!(
+            edit_action_event(EditAction::Copy, any),
+            Some(egui::Event::Copy)
+        ));
+        assert!(matches!(
+            edit_action_event(EditAction::Cut, any),
+            Some(egui::Event::Cut)
+        ));
+        // Windows clipboards carry CRLF; a text area expects plain newlines.
+        assert_eq!(paste_text("a\r\nb\rc".to_owned()), "a\nb\nc");
+    }
+
+    #[test]
+    fn every_text_field_id_is_registered_once() {
+        for id in TEXT_FIELD_IDS {
+            assert!(is_text_field(egui::Id::new(id)), "{id}");
+        }
+        let mut unique = TEXT_FIELD_IDS.to_vec();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), TEXT_FIELD_IDS.len(), "duplicate field id");
+        for id in PATH_FIELD_IDS {
+            assert!(TEXT_FIELD_IDS.contains(&id), "{id} is not a text field");
+        }
+        assert!(!is_text_field(egui::Id::new("not-a-field")));
     }
 
     #[test]

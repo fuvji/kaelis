@@ -46,6 +46,9 @@ windows-sys = { version = "0.101", features = [
     # Emptying the working set is what makes hibernation real rather than a
     # hidden window with the same memory behind it.
     "Win32_System_ProcessStatus",
+    # The idle guard compares the foreground window against this process's
+    # console window, so one console over us never counts as another app.
+    "Win32_System_Console",
     "Win32_System_DataExchange",
     # Dark native menus, a per-user startup entry, and the minimize-button
     # subclass are all plain Win32 calls; no extra crate is pulled in.

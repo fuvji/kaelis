@@ -98,8 +98,15 @@ function Measure-Window([string]$path, [string]$data, [int]$modCount) {
             $window = $null
             for ($attempt = 0; $attempt -lt 1500; $attempt++) {
                 Start-Sleep -Milliseconds 10
-                $window = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
-                    [System.Windows.Automation.TreeScope]::Descendants, $condition)
+                # A window that closes while UIA walks the tree raises
+                # ElementNotAvailableException; treat that attempt as a miss
+                # instead of failing the whole benchmark run.
+                try {
+                    $window = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
+                        [System.Windows.Automation.TreeScope]::Descendants, $condition)
+                } catch {
+                    $window = $null
+                }
                 if ($window) { break }
             }
             $watch.Stop()

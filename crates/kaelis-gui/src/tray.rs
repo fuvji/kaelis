@@ -12,15 +12,12 @@ use tokio::sync::mpsc::UnboundedSender;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-pub(crate) struct TrayController {
+struct TrayController {
     _icon: TrayIcon,
 }
 
 impl TrayController {
-    pub(crate) fn install(
-        context: egui::Context,
-        events: UnboundedSender<GuiEvent>,
-    ) -> Result<Self, String> {
+    fn install(context: egui::Context, events: UnboundedSender<GuiEvent>) -> Result<Self, String> {
         // Windows paints this menu itself, so ask the theme layer for dark
         // menus before the first one exists.
         crate::platform::enable_dark_menus();
@@ -123,6 +120,134 @@ impl TrayController {
             .build()
             .map_err(|error| error.to_string())?;
         Ok(Self { _icon: tray })
+    }
+}
+
+/// Owns the tray icon wherever the platform wants it built.
+///
+/// Windows builds the icon and its menu on a dedicated thread that pumps its
+/// own messages, so the first frame does not wait for the shell round trip.
+/// The other targets build it on the calling thread: GTK and the macOS status
+/// bar expect the UI thread.
+pub(crate) struct TrayHost {
+    #[cfg(windows)]
+    available: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(windows)]
+    stop: Option<(
+        std::thread::JoinHandle<()>,
+        std::sync::Arc<std::sync::atomic::AtomicU32>,
+    )>,
+    #[cfg(not(windows))]
+    controller: Option<TrayController>,
+}
+
+impl TrayHost {
+    pub(crate) fn start(context: egui::Context, events: UnboundedSender<GuiEvent>) -> Self {
+        crate::platform::enable_dark_menus();
+        #[cfg(windows)]
+        {
+            use std::sync::Arc;
+            use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+            use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                DispatchMessageW, GetMessageW, MSG, TranslateMessage,
+            };
+
+            let available = Arc::new(AtomicBool::new(false));
+            let ready = Arc::clone(&available);
+            let failure = events.clone();
+            let spawn_failure = events.clone();
+            let thread_id = Arc::new(AtomicU32::new(0));
+            let id_slot = Arc::clone(&thread_id);
+            let spawned = std::thread::Builder::new()
+                .name("kaelis-tray-host".to_owned())
+                .spawn(move || {
+                    // SAFETY: no arguments; returns the id of this live thread.
+                    id_slot.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
+                    match TrayController::install(context, events) {
+                        Ok(controller) => {
+                            ready.store(true, Ordering::Relaxed);
+                            // This thread owns the tray window, so it pumps the
+                            // shell's messages: clicks, hover timers and the
+                            // menu's modal loop all arrive here.
+                            let mut message: MSG = unsafe { std::mem::zeroed() };
+                            while unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) }
+                                > 0
+                            {
+                                unsafe {
+                                    TranslateMessage(&message);
+                                    DispatchMessageW(&message);
+                                }
+                            }
+                            drop(controller);
+                        }
+                        Err(_) => {
+                            let _ = failure.send(GuiEvent::TrayUnavailable);
+                        }
+                    }
+                });
+            let stop = match spawned {
+                Ok(join) => Some((join, thread_id)),
+                Err(_) => {
+                    let _ = spawn_failure.send(GuiEvent::TrayUnavailable);
+                    None
+                }
+            };
+            Self { available, stop }
+        }
+        #[cfg(not(windows))]
+        {
+            Self {
+                controller: TrayController::install(context, events).ok(),
+            }
+        }
+    }
+
+    pub(crate) fn is_available(&self) -> bool {
+        #[cfg(windows)]
+        {
+            self.available.load(std::sync::atomic::Ordering::Relaxed)
+        }
+        #[cfg(not(windows))]
+        {
+            self.controller.is_some()
+        }
+    }
+
+    /// Take the icon out of the notification area before the process ends.
+    fn shutdown(&mut self) {
+        #[cfg(windows)]
+        if let Some((join, thread_id)) = self.stop.take() {
+            use std::sync::atomic::Ordering;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_QUIT};
+            let mut id = thread_id.load(Ordering::Relaxed);
+            // The thread stores its id as its first statement; a quit posted a
+            // moment before the message loop starts still ends it.
+            for _ in 0..200 {
+                if id != 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                id = thread_id.load(Ordering::Relaxed);
+            }
+            if id != 0 {
+                // SAFETY: posts a quit message to the tray thread's own queue.
+                unsafe {
+                    PostThreadMessageW(id, WM_QUIT, 0, 0);
+                }
+            }
+            let _ = join.join();
+        }
+        #[cfg(not(windows))]
+        {
+            self.controller = None;
+        }
+    }
+}
+
+impl Drop for TrayHost {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 

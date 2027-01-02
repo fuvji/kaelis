@@ -81,6 +81,7 @@ const FACETS: [(&[(f32, f32)], egui::Color32); 14] = [
 
 /// Whether a grid point falls inside a convex polygon, including its edges.
 /// Works for either winding direction and for triangles or quads.
+#[cfg(test)]
 fn inside_polygon(point: (f32, f32), polygon: &[(f32, f32)]) -> bool {
     let mut positive = false;
     let mut negative = false;
@@ -101,6 +102,7 @@ fn inside_polygon(point: (f32, f32), polygon: &[(f32, f32)]) -> bool {
 }
 
 /// Colour of the facet under a unit-square point, if any.
+#[cfg(test)]
 fn facet_at(point: egui::Pos2) -> Option<egui::Color32> {
     let grid = (point.x * 128.0, point.y * 128.0);
     FACETS
@@ -137,9 +139,53 @@ pub(crate) fn paint(painter: &egui::Painter, rect: egui::Rect) {
 /// Rasterise the mark for the window and tray icons. Rendered at 4x and box
 /// filtered, so the crystal is anti-aliased without an image decoder. Every
 /// pixel outside the shard keeps `alpha = 0`.
+///
+/// The 4x grid is filled one facet at a time with horizontal spans, so a
+/// 64 px icon costs a few thousand operations instead of a polygon test per
+/// sample. The icon is built on the start-up path, before the first frame.
 pub(crate) fn icon(size: u32) -> egui::IconData {
     const SUPERSAMPLE: u32 = 4;
     let high = size * SUPERSAMPLE;
+    let scale = high as f32 / 128.0;
+    // Facet index per 4x sample: 0 is empty, `n + 1` is FACETS[n].
+    let mut grid = vec![0_u8; (high * high) as usize];
+    for (index, (polygon, _)) in FACETS.iter().enumerate() {
+        let points: Vec<(f32, f32)> = polygon
+            .iter()
+            .map(|(x, y)| (x * scale, y * scale))
+            .collect();
+        let top = points.iter().map(|p| p.1).fold(f32::INFINITY, f32::min);
+        let bottom = points.iter().map(|p| p.1).fold(f32::NEG_INFINITY, f32::max);
+        let first_row = top.floor().clamp(0.0, high as f32) as u32;
+        let last_row = bottom.ceil().clamp(0.0, high as f32) as u32;
+        for row in first_row..last_row {
+            let y = row as f32 + 0.5;
+            let mut crossings = [0.0_f32; 8];
+            let mut count = 0_usize;
+            for corner in 0..points.len() {
+                let (x0, y0) = points[corner];
+                let (x1, y1) = points[(corner + 1) % points.len()];
+                // Half-open rule: an edge counts on its upper end only, so a
+                // scanline through a shared vertex does not double-count it.
+                if (y0 <= y) != (y1 <= y) {
+                    crossings[count] = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
+                    count += 1;
+                }
+            }
+            crossings[..count].sort_by(|a, b| a.total_cmp(b));
+            let mut pair = 0_usize;
+            while pair + 1 < count {
+                // Sample centres are row + 0.5; a centre belongs to the span
+                // when it lies between the two crossings.
+                let from = ((crossings[pair] - 0.5).ceil()).clamp(0.0, high as f32) as u32;
+                let to = ((crossings[pair + 1] - 0.5).ceil()).clamp(0.0, high as f32) as u32;
+                for column in from..to {
+                    grid[(row * high + column) as usize] = index as u8 + 1;
+                }
+                pair += 2;
+            }
+        }
+    }
     let samples = (SUPERSAMPLE * SUPERSAMPLE) as f32;
     let mut rgba = vec![0_u8; (size * size * 4) as usize];
     for y in 0..size {
@@ -148,15 +194,16 @@ pub(crate) fn icon(size: u32) -> egui::IconData {
             let mut sums = [0_u64; 3];
             for sy in 0..SUPERSAMPLE {
                 for sx in 0..SUPERSAMPLE {
-                    let px = (x * SUPERSAMPLE + sx) as f32 + 0.5;
-                    let py = (y * SUPERSAMPLE + sy) as f32 + 0.5;
-                    let point = egui::pos2(px / high as f32, py / high as f32);
-                    if let Some(color) = facet_at(point) {
-                        total += 1;
-                        sums[0] += u64::from(color.r());
-                        sums[1] += u64::from(color.g());
-                        sums[2] += u64::from(color.b());
+                    let index =
+                        grid[((y * SUPERSAMPLE + sy) * high + x * SUPERSAMPLE + sx) as usize];
+                    if index == 0 {
+                        continue;
                     }
+                    let color = FACETS[index as usize - 1].1;
+                    total += 1;
+                    sums[0] += u64::from(color.r());
+                    sums[1] += u64::from(color.g());
+                    sums[2] += u64::from(color.b());
                 }
             }
             if total == 0 {

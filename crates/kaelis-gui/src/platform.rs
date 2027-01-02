@@ -44,6 +44,10 @@ static ROUND_REGION_ENABLED: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
 static ROUND_REGION_KEY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Whether the DWM window attributes were applied for this window.
+#[cfg(windows)]
+static WINDOW_FRAME_CLEARED: AtomicBool = AtomicBool::new(false);
+
 /// Drop this process to the bottom of the system, or bring it back.
 ///
 /// Every call here is a documented Windows power API, and each is reversed by
@@ -350,6 +354,125 @@ pub(crate) fn set_startup(_enabled: bool) -> Result<(), String> {
     Err("starting with the system is available on Windows only".to_owned())
 }
 
+/// The `AppCompatFlags\Layers` value that turns fullscreen optimizations off.
+///
+/// Windows 10 and 11 keep the flag as a space-separated list after a leading
+/// `~`, next to any other compatibility flag the user set by hand. Returns
+/// `None` when the token is already there, so the registry is written once.
+#[cfg(windows)]
+fn with_fullscreen_optimizations_off(existing: &str) -> Option<String> {
+    const TOKEN: &str = "DISABLEDXMAXIMIZEDWINDOWEDMODE";
+    if existing.split_whitespace().any(|part| part == TOKEN) {
+        return None;
+    }
+    let trimmed = existing.trim();
+    Some(if trimmed.is_empty() {
+        format!("~ {TOKEN}")
+    } else {
+        format!("{trimmed} {TOKEN}")
+    })
+}
+
+/// Mark this executable so Windows never hands its window to fullscreen
+/// optimizations, the same switch the Compatibility tab writes.
+///
+/// The entry is per user and per path, so a portable build keeps its own. Any
+/// failure is ignored: the launcher runs the same without the flag.
+#[cfg(windows)]
+pub(crate) fn disable_fullscreen_optimizations() {
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
+        RegCloseKey, RegCreateKeyExW, RegQueryValueExW, RegSetValueExW,
+    };
+
+    const LAYERS_KEY: &str =
+        "Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
+
+    let Ok(executable) = std::env::current_exe() else {
+        return;
+    };
+    let Some(path) = executable.to_str() else {
+        return;
+    };
+    let subkey = wide(LAYERS_KEY);
+    let value_name = wide(path);
+    let mut key: HKEY = std::ptr::null_mut();
+    let mut disposition = 0_u32;
+    // SAFETY: both strings are NUL terminated and the out-pointers are valid.
+    let opened = unsafe {
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            std::ptr::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_QUERY_VALUE | KEY_SET_VALUE,
+            std::ptr::null(),
+            &mut key,
+            &mut disposition,
+        )
+    };
+    if opened != ERROR_SUCCESS {
+        return;
+    }
+
+    let mut kind = 0_u32;
+    let mut bytes = 0_u32;
+    // SAFETY: the key is open and a null buffer asks only for the size.
+    let sized = unsafe {
+        RegQueryValueExW(
+            key,
+            value_name.as_ptr(),
+            std::ptr::null(),
+            &mut kind,
+            std::ptr::null_mut(),
+            &mut bytes,
+        )
+    };
+    let mut existing = String::new();
+    if sized == ERROR_SUCCESS && kind == REG_SZ && bytes >= 2 && bytes <= 4096 {
+        let mut buffer = vec![0_u16; (bytes as usize).div_ceil(2)];
+        let mut read = bytes;
+        // SAFETY: `buffer` holds at least `bytes` bytes and the length matches.
+        let queried = unsafe {
+            RegQueryValueExW(
+                key,
+                value_name.as_ptr(),
+                std::ptr::null(),
+                &mut kind,
+                buffer.as_mut_ptr().cast::<u8>(),
+                &mut read,
+            )
+        };
+        if queried == ERROR_SUCCESS {
+            existing = String::from_utf16_lossy(&buffer)
+                .trim_end_matches('\0')
+                .to_owned();
+        }
+    }
+    if let Some(value) = with_fullscreen_optimizations_off(&existing) {
+        let mut data: Vec<u16> = value.encode_utf16().collect();
+        data.push(0);
+        // SAFETY: the key is open and `data` outlives the call.
+        unsafe {
+            RegSetValueExW(
+                key,
+                value_name.as_ptr(),
+                0,
+                REG_SZ,
+                data.as_ptr().cast::<u8>(),
+                (data.len() * std::mem::size_of::<u16>()) as u32,
+            );
+        }
+    }
+    // SAFETY: the key came from RegCreateKeyExW and is owned here.
+    unsafe { RegCloseKey(key) };
+}
+
+#[cfg(not(windows))]
+pub(crate) fn disable_fullscreen_optimizations() {}
+
 #[cfg(windows)]
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
@@ -501,7 +624,38 @@ pub(crate) fn clear_window_frame() -> bool {
         ROUND_REGION_ENABLED.store(true, Ordering::Relaxed);
         ROUND_REGION_KEY.store(0, Ordering::Relaxed);
     }
+    WINDOW_FRAME_CLEARED.store(true, Ordering::Relaxed);
     true
+}
+
+/// Apply the DWM window attributes on a worker thread while the first frame is
+/// being built.
+///
+/// The calls are a compositor round trip that measured about 8 ms on the UI
+/// thread, and the window only needs them when it is shown right after the
+/// first paint, so they run beside that paint instead of in front of it. The
+/// window is created before the app exists, so the first try normally finds it;
+/// the retries are bounded in case the native window is late.
+#[cfg(windows)]
+pub(crate) fn setup_window_frame() {
+    if clear_window_frame() {
+        return;
+    }
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        if clear_window_frame() {
+            return;
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn setup_window_frame() {}
+
+/// Whether the DWM window attributes are in place.
+#[cfg(windows)]
+pub(crate) fn window_frame_cleared() -> bool {
+    WINDOW_FRAME_CLEARED.load(Ordering::Relaxed)
 }
 
 /// Keep a Windows 10 window rounded as it is resized or restored from maximize.
@@ -940,7 +1094,27 @@ fn restore_windows_window() {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::is_helper_class;
+    use super::{is_helper_class, with_fullscreen_optimizations_off};
+
+    #[test]
+    fn fullscreen_optimizations_are_disabled_once_without_losing_other_flags() {
+        assert_eq!(
+            with_fullscreen_optimizations_off("").as_deref(),
+            Some("~ DISABLEDXMAXIMIZEDWINDOWEDMODE")
+        );
+        assert_eq!(
+            with_fullscreen_optimizations_off("~ HIGHDPIAWARE").as_deref(),
+            Some("~ HIGHDPIAWARE DISABLEDXMAXIMIZEDWINDOWEDMODE")
+        );
+        assert_eq!(
+            with_fullscreen_optimizations_off("~ DISABLEDXMAXIMIZEDWINDOWEDMODE"),
+            None
+        );
+        assert_eq!(
+            with_fullscreen_optimizations_off("~ RUNASADMIN DISABLEDXMAXIMIZEDWINDOWEDMODE"),
+            None
+        );
+    }
 
     #[test]
     fn a_console_is_never_the_launcher() {

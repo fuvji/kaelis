@@ -2,6 +2,60 @@
 
 Every released change, newest first. The product page keeps only the latest.
 
+## 0.4.22
+
+- **Text editing buttons and shortcuts.** Every text field and text area now
+  has a compact row of thin, rounded buttons under it: **Select all**, **Copy**,
+  **Cut**, and **Paste** (9.5 pt, no bold, quiet until hovered). They cover the
+  Content search box, the installed filter, the instance filter, the Import
+  link and file fields, every instance editor field (name, group, version,
+  notes, artwork path, Java, quick join, JVM and game arguments, environment,
+  pre-launch, post-exit), the new-instance name, the offline username, the
+  automation draft fields, and the Settings JVM arguments. Ctrl/Cmd + A/C/X/V
+  work in the same fields through egui's own clipboard events.
+- **Buttons behave like the keyboard.** Select all always selects the whole
+  field, even when nothing is selected. Copy copies the selection, or the whole
+  field when nothing is selected. Cut and Paste replace the selection at the
+  cursor and travel through the field's own edit path, so Paste keeps the
+  cursor, the selection, and undo/redo. Each button posts the same egui event
+  as its shortcut to the field it sits under, so a hovered row or button never
+  swallows the keys; the focused field keeps them.
+- **Clipboard files in text fields.** A file copied in Explorer (a file list,
+  not text) pastes its full path into the path fields (Import file, Java,
+  artwork) and its file name into search fields, as a real paste event with
+  undo. The artwork row's picture button is now **Paste image**. The search
+  pill keeps its magnifier and clear **×**; its Paste button moved into the
+  toolbar directly under the pill.
+- **Ctrl/Cmd + V always edits the focused field.** A focused text field now
+  owns the shortcut even when the clipboard holds a picture; a copied picture
+  still becomes artwork when no text field has focus, or in the artwork path
+  field itself.
+- **First frame (deep scan).** Instances, their cards, the accounts and the
+  automation rules are read on a preload thread while the graphics context is
+  created, and the saved or automatic UI scale is settled before the first
+  frame instead of repainting it. On Windows the tray icon and its menu are
+  built on their own message-pumping thread, so the window no longer waits for
+  the shell round trip; a failure still reports the tray as unavailable.
+- **DWM frame work off the UI thread.** Rounded corners, the frame-less edge
+  and the dark frame are requested on a worker during the first paint (bounded
+  retry, existing per-frame fallback), and fullscreen optimizations are
+  disabled for the executable once through `AppCompatFlags\Layers` instead of
+  costing a compositor round trip before the first pixel.
+- **Quieter updates.** On Windows a newer release is verified and swapped into
+  place for the next start (`stage_next_launch`) while the current build keeps
+  running from the renamed backup; the next start cleans the backup. No
+  restart and no console.
+- **Lighter icon rasteriser.** The 64 px window icon is filled from a 4× sample
+  grid with scanline spans instead of a polygon test per sample; the 14 facets
+  are unchanged and the mark drift check passes.
+- **Manifest, bench script, features.** `kaelis.exe.manifest` declares
+  PerMonitorV2 DPI, long-path awareness and Windows 10/11 support, embedded
+  through `kaelis.rc`; `tools/bench.ps1` treats a window that closes during a
+  UI Automation walk as a miss instead of failing the run; `kaelis-gui` enables
+  the `Win32_System_Console` feature its foreground-window guard calls.
+- **Tests:** 320 passing (was 316), including the edit-button event mapping,
+  the text-field id registry and the staged quiet-update swap.
+
 ## 0.4.21
 
 - **Much smaller binaries.** `[profile.release]` uses `opt-level = "z"` with

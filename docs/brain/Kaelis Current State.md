@@ -3,13 +3,13 @@ type: reference
 summary: Current Kaelis release, repo, site, dependency and open-item snapshot.
 project: Kaelis
 created: 2026-11-10
-last_touched: 2026-12-31
+last_touched: 2027-01-02
 title: Kaelis Current State
 tags:
   - kaelis
   - state
 status: active
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Kaelis Current State
@@ -26,6 +26,50 @@ updated: 2026-12-31
 ## Repo
 
 - Working branch `main`; latest tag `v0.4.21` (see release record below).
+
+## 0.4.22
+
+- **Text editing buttons and shortcuts.** Every text field and text area has a
+  compact row of thin, rounded buttons under it (Select all, Copy, Cut, Paste,
+  9.5 pt, never bold). Field ids are stable (`TEXT_FIELD_IDS`); a click queues
+  an `EditAction` in egui temp memory, and `apply_pending_edit` requests focus
+  and posts the same event egui-winit sends for the key (`Key::A` + `COMMAND`,
+  `Event::Copy`, `Event::Cut`, `Event::Paste` with `clipboard_paste_text`), so
+  cursor, selection and undo stay egui's own. `keep_cut_to_selection` stops
+  Ctrl/Cmd+X and the Cut button from wiping a field with no selection. Search
+  pills lost their inline Paste (it lives in the toolbar under the pill); the
+  artwork picture button is now "Paste image".
+- **Clipboard files.** `clipboard_paste_text(target)` pastes clipboard text
+  first; a copied file list (CF_HDROP, no text event) pastes the full path in
+  `PATH_FIELD_IDS` (Import file, Java, artwork) and the file name elsewhere.
+  `handle_paste_fallback` injects `Event::Paste` for the focused text field
+  and only routes a copied picture to artwork when no text field has focus, or
+  in the artwork field itself.
+- **Startup work (deep scan).** `start_preload` reads instances, cards,
+  accounts and automation on a `kaelis-preload` thread while eframe creates
+  the context; `KaelisApp::new` joins it and settles the zoom factor before
+  the first frame. `tray::TrayHost` builds the tray on a `kaelis-tray-host`
+  thread with its own `GetMessageW` loop on Windows and posts `WM_QUIT` on
+  drop; failure sends `GuiEvent::TrayUnavailable`. `setup_window_frame` runs
+  the DWM frame calls on a worker with 40 × 5 ms retries and a `painted_once`
+  fallback; `disable_fullscreen_optimizations` writes the
+  `DISABLEDXMAXIMIZEDWINDOWEDMODE` layer token once.
+- **Quiet updates.** `updater::stage_next_launch` and `replace_build` swap a
+  verified release into place for the next start and keep the backup for the
+  next start-up to delete; test
+  `the_staged_update_is_in_place_for_the_next_start` covers the swap.
+- **Mark, manifest, bench, features.** `mark::icon` fills the 64 px icon from
+  a 4× sample grid with scanline spans; `kaelis.exe.manifest` (PerMonitorV2,
+  longPathAware, Windows 10/11 supportedOS, asInvoker) is embedded through
+  `kaelis.rc` (`1 24`) and listed in `build.rs`; `tools/bench.ps1` wraps the
+  UIA lookup in a try/catch; `kaelis-gui` enables `Win32_System_Console`.
+- **Local verification (2027-01-02).** MinGW-w64 gcc 16.2.0 + rustc 1.101.0
+  GNU (`stable-x86_64-pc-windows-gnu`):
+  - `cargo fmt --all --check`: pass.
+  - `cargo test --workspace`: 320 passed, 0 failed, 6 ignored (182 api, 59 core,
+    65 gui, 14 launcher).
+  - `tools/check-mark.ps1`: pass (14 polygons).
+  - clippy: not installed in the local toolchain; CI is the gate.
 
 ## 0.4.21
 
